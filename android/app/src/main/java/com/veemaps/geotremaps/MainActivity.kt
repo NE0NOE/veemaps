@@ -110,7 +110,7 @@ class MainActivity : AppCompatActivity(), LocationListener {
         ViewCompat.setOnApplyWindowInsetsListener(rootLayout) { view, windowInsets ->
             val systemBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
             view.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom)
-            windowInsets
+            WindowInsetsCompat.CONSUMED
         }
 
         setContentView(rootLayout)

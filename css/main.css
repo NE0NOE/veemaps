@@ -55,6 +55,13 @@
   --trans-smooth: 0.35s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+html.android-native {
+  --safe-top: 0px;
+  --safe-bottom: 0px;
+  --safe-left: 0px;
+  --safe-right: 0px;
+}
+
 [data-theme="light"] {
   --bg-primary: #f8fafc;
   --bg-secondary: rgba(255, 255, 255, 0.92);
@@ -149,36 +156,52 @@ h1, h2, h3, h4, h5, h6 {
   gap: 10px;
 }
 
-.brand-icon {
+.brand-logo {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.brand-icon-img {
   width: 32px;
   height: 32px;
-  background: linear-gradient(135deg, #0284c7, #38bdf8);
-  border-radius: var(--radius-sm);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #fff;
-  box-shadow: 0 0 12px rgba(56, 189, 248, 0.4);
+  border-radius: 9px;
+  display: block;
+  flex-shrink: 0;
+  box-shadow: 0 2px 10px rgba(56, 189, 248, 0.32);
 }
 
-.brand-icon svg {
-  width: 18px;
-  height: 18px;
-}
-
-.brand-text {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.brand-text h1 {
-  font-size: 16px;
+.brand-logo h1 {
+  font-size: 17px;
   font-weight: 700;
   letter-spacing: -0.3px;
   background: linear-gradient(90deg, var(--text-primary), var(--accent-primary));
   -webkit-background-clip: text;
+  background-clip: text;
   -webkit-text-fill-color: transparent;
+}
+
+.backup-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.backup-dot-ok {
+  background: var(--accent-success);
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.7);
+}
+
+.backup-dot-warn {
+  background: var(--accent-warning);
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.85);
+}
+
+.backup-dot-alert {
+  background: var(--accent-danger);
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.9);
+  animation: pulseWarning 1.8s infinite;
 }
 
 .top-actions {
@@ -562,8 +585,8 @@ h1, h2, h3, h4, h5, h6 {
   z-index: 1;
 }
 
-[data-theme="dark"] .leaflet-tile-pane {
-  filter: brightness(0.7) invert(1) contrast(3.5) hue-rotate(200deg) saturate(0.3) brightness(0.85);
+[data-theme="dark"] .map-view.map-invert-dark .leaflet-tile-pane {
+  filter: brightness(0.74) invert(1) contrast(3.1) hue-rotate(200deg) saturate(0.35) brightness(0.88);
 }
 
 .leaflet-control-attribution {
@@ -2303,11 +2326,11 @@ select.form-control {
   gap: 8px;
   padding: 6px 12px;
   border-radius: 9999px;
-  background: rgba(15, 23, 42, 0.88);
+  background: var(--bg-glass);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(56, 189, 248, 0.35);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5), 0 0 12px rgba(56, 189, 248, 0.15);
+  box-shadow: var(--shadow-md);
   color: var(--text-primary);
   font-size: 11.5px;
   font-family: 'Inter', sans-serif;
@@ -2529,9 +2552,17 @@ select.form-control {
   .map-hud-overlay {
     top: 10px;
     left: 10px;
-    right: 10px;
-    width: calc(100% - 20px);
-    max-width: none;
+    right: 64px;
+    width: auto;
+    max-width: 420px;
+  }
+
+  .glassmorphism,
+  .top-nav,
+  .dropdown-menu,
+  .floating-user-location-chip {
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
   }
 
   .offline-preset-grid {
@@ -2550,13 +2581,14 @@ select.form-control {
     gap: 6px;
   }
 
-  .brand-icon {
+  .brand-icon-img {
     width: 28px;
     height: 28px;
+    border-radius: 7px;
   }
 
-  .brand-text h1 {
-    font-size: 14px;
+  .brand-logo h1 {
+    font-size: 14.5px;
     letter-spacing: -0.2px;
   }
 
@@ -2848,3 +2880,356 @@ select.form-control {
   }
 }
 
+
+/* ==========================================================================
+   Grouped Vertical Map Tool Rail & Placement Banner (v2.1)
+   ========================================================================== */
+.map-control-rail {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 520;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.rail-group {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-md);
+  background: var(--bg-glass);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-md);
+}
+
+.rail-btn {
+  width: 38px;
+  height: 38px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 18px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background var(--trans-fast), color var(--trans-fast);
+  border-radius: var(--radius-md);
+}
+
+.rail-btn svg {
+  width: 17px;
+  height: 17px;
+}
+
+.rail-btn:hover {
+  background: var(--bg-surface);
+  color: var(--accent-primary);
+}
+
+.rail-btn.active-gps {
+  color: var(--accent-primary);
+}
+
+.rail-divider {
+  height: 1px;
+  background: var(--border-color);
+  margin: 0 6px;
+}
+
+.map-control-rail .layers-dropdown .dropdown-menu {
+  top: 0;
+  right: calc(100% + 10px);
+  min-width: 235px;
+}
+
+.placement-mode-banner {
+  position: absolute;
+  bottom: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 550;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px;
+  border-radius: 9999px;
+  background: rgba(14, 165, 233, 0.94);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 8px 24px rgba(2, 132, 199, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  max-width: calc(100vw - 24px);
+}
+
+.btn.placement-active {
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  box-shadow: 0 2px 12px rgba(245, 158, 11, 0.45);
+}
+
+.map-view.map-placement-active {
+  box-shadow: inset 0 0 0 2px rgba(56, 189, 248, 0.65);
+}
+
+/* ==========================================================================
+   Enhanced Geodesic Visualizations (Radius Badges, GDOP Guide, Residuals)
+   ========================================================================== */
+.circle-radius-badge-wrap,
+.gdop-guide-badge-wrap,
+.residual-badge-wrap {
+  background: transparent;
+  border: none;
+  pointer-events: none;
+}
+
+.circle-radius-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 9999px;
+  background: rgba(9, 13, 22, 0.86);
+  border: 1px solid #38bdf8;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+.gdop-guide-pill {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 9999px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid #f59e0b;
+  color: #fbbf24;
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+}
+
+.gdop-hint-pill {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  color: #fbbf24;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.residual-pill {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(9, 13, 22, 0.88);
+  border: 1px solid #10b981;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   Visual Backup & Export Center Modal (v2.1)
+   ========================================================================== */
+.backup-status-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  margin-bottom: 14px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+}
+
+.backup-status-banner.status-ok {
+  background: rgba(16, 185, 129, 0.1);
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+.backup-status-banner.status-warn {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.4);
+}
+
+.backup-status-banner.status-alert {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.4);
+}
+
+.backup-banner-icon {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.backup-banner-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.backup-banner-info strong {
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.backup-banner-info span {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.backup-inventory-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.inventory-stat {
+  background: var(--bg-glass-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.inventory-stat .stat-num {
+  font-family: 'Outfit', sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--accent-primary);
+}
+
+.inventory-stat .stat-label {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.backup-section-box {
+  background: var(--bg-glass-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  margin-bottom: 12px;
+}
+
+.backup-section-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 8px;
+}
+
+.export-formats-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.import-preview-card {
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+
+.import-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-size: 12.5px;
+  color: var(--accent-primary);
+}
+
+.import-preview-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.import-preview-samples {
+  font-size: 11px;
+  color: var(--text-secondary);
+  margin-bottom: 8px;
+  line-height: 1.35;
+}
+
+.import-mode-selector {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.import-mode-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.import-preview-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.backup-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+.backup-history-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: rgba(15, 23, 42, 0.35);
+  border: 1px solid var(--border-color);
+}
+
+.backup-summary-inline {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(56, 189, 248, 0.07);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+}
+
+@media (max-width: 640px) {
+  .map-control-rail {
+    top: 10px;
+    right: 10px;
+  }
+
+  .rail-btn {
+    width: 34px;
+    height: 34px;
+  }
+
+  .export-formats-row {
+    grid-template-columns: 1fr;
+  }
+}

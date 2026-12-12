@@ -1,103 +1,129 @@
 /**
- * GeoTrilateración - Main Application Bootstrap
+ * VeeMaps - Main Application Bootstrap
  */
 
 document.addEventListener('DOMContentLoaded', async () => {
-  // 1. Instantiate Core Subsystems
   const markersManager = new MarkersManager();
   const solver = new TrilaterationSolver({
-    tolerance: markersManager.settings.solverTolerance || 0.05
+    tolerance: markersManager.settings.solverTolerance || 0.05,
+    earthModel: markersManager.settings.earthModel || 'wgs84'
   });
   const offlineManager = new OfflineMapManager();
 
-  // Apply saved theme
+  if (window.AndroidBridge) {
+    document.documentElement.classList.add('android-native');
+  }
+
   if (markersManager.settings.theme) {
     document.documentElement.setAttribute('data-theme', markersManager.settings.theme);
   }
 
-  // 2. Instantiate Map Controller
+  let ui = null;
+
   const mapController = new MapController('map', {
     onOriginPlaced: (latlng) => {
-      ui.handleMapClick(latlng);
+      if (ui) ui.handleMapClick(latlng);
     },
 
     onOriginMoved: (id, newLat, newLng) => {
       markersManager.updateOrigin(id, { lat: newLat, lng: newLng });
-      ui.refreshCalculations();
-      ui.showToast('Origen reubicado y cálculo actualizado.', 'info');
+      if (ui) {
+        ui.refreshCalculations();
+        ui.showToast('Origen reubicado y cálculo actualizado.', 'info');
+      }
     },
 
     onOriginUpdated: (id, updates) => {
       markersManager.updateOrigin(id, updates);
-      ui.refreshCalculations();
-      ui.showToast('Distancia de origen actualizada.', 'success');
+      if (ui) {
+        ui.refreshCalculations();
+        ui.showToast('Distancia de origen actualizada.', 'success');
+      }
     },
 
     onOriginDeleted: (id) => {
       markersManager.removeOrigin(id);
-      ui.refreshCalculations();
-      ui.showToast('Origen eliminado.', 'info');
+      if (ui) {
+        ui.refreshCalculations();
+        ui.showToast('Origen eliminado.', 'info');
+      }
     },
 
     onOriginToggled: (id) => {
       const state = markersManager.toggleOrigin(id);
-      ui.refreshCalculations();
-      ui.showToast(state ? 'Origen activado' : 'Origen desactivado', 'info');
+      if (ui) {
+        ui.refreshCalculations();
+        ui.showToast(state ? 'Origen activado' : 'Origen desactivado', 'info');
+      }
     },
 
     onBoxSelected: (bounds) => {
-      ui.customSelectedBounds = bounds;
-      ui.modalOffline.classList.remove('hidden');
-      ui.updateOfflineEstimate();
-      ui.showToast('Área personalizada seleccionada.', 'success');
+      if (ui) {
+        ui.customSelectedBounds = bounds;
+        ui.modalOffline.classList.remove('hidden');
+        ui.updateOfflineEstimate();
+        ui.showToast('Área personalizada seleccionada.', 'success');
+      }
     },
 
     onCandidateSelected: (candidatePoint, idx) => {
-      ui.selectCandidateTarget(candidatePoint, idx);
+      if (ui) ui.selectCandidateTarget(candidatePoint, idx);
     },
 
     onCandidateAsOrigin: (candidatePoint, idx) => {
-      ui.handleCandidateAsOrigin(candidatePoint, idx);
+      if (ui) ui.handleCandidateAsOrigin(candidatePoint, idx);
     },
 
     onSaveCandidate: (candidatePoint, idx) => {
-      ui.openCreateTargetModal({
-        lat: candidatePoint.lat,
-        lng: candidatePoint.lng,
-        accuracyMeters: candidatePoint.gap || 0,
-        notes: `Punto candidato ${idx !== undefined ? idx + 1 : ''} (2 orígenes)`
-      });
+      if (ui) {
+        ui.openCreateTargetModal({
+          lat: candidatePoint.lat,
+          lng: candidatePoint.lng,
+          accuracyMeters: candidatePoint.gap || 0,
+          notes: `Punto candidato ${idx !== undefined ? idx + 1 : ''} (2 orígenes)`
+        });
+      }
     },
 
     onSaveEstimatedTarget: (target) => {
-      ui.openCreateTargetModal(target);
+      if (ui) ui.openCreateTargetModal(target);
     },
 
     onTargetAsOrigin: (target) => {
-      ui.handleTargetAsOrigin(target);
+      if (ui) ui.handleTargetAsOrigin(target);
     },
 
     onDismissEstimatedTarget: () => {
-      ui.dismissEstimatedTarget();
+      if (ui) ui.dismissEstimatedTarget();
+    },
+
+    onOpenTargetMedia: (targetId, mediaIdx) => {
+      if (ui) ui.openSavedTargetMediaViewer(targetId, mediaIdx);
     }
   });
 
-  // Initialize Map
-  mapController.init(offlineManager);
+  mapController.init(offlineManager, markersManager.settings.baseLayer || 'osm');
 
-  // 3. Instantiate UI Controller
-  const ui = new UIController(markersManager, solver, offlineManager, mapController);
+  ui = new UIController(markersManager, solver, offlineManager, mapController);
 
-  // Render initial state
+  // Expose global app instance before async tasks
+  window.GeoApp = {
+    markersManager,
+    solver,
+    offlineManager,
+    mapController,
+    ui
+  };
+
+  // Migrate any legacy heavy base64 images out of localStorage into IndexedDB
+  await ui.migrateLegacyMediaToIndexedDB();
+
+  // Render initial state & apply persisted layer visibility
   ui.refreshCalculations();
-  mapController.renderSavedTargets(
-    markersManager.getFilteredTargets(),
-    (id) => ui.openEditTargetModal(id),
-    (id, name) => ui.handleDeleteTarget(id, name),
-    (id) => ui.handleReviewTarget(id)
-  );
+  ui.renderSavedTargetsList();
+  ui.updateBackupStatusUI();
+  ui.updateOfflineStatusBadge();
 
-  // If there are existing origins or targets, fit view to them
   const initialBounds = mapController.getAllBounds(
     markersManager.origins,
     ui.currentCalculation && ui.currentCalculation.target ? ui.currentCalculation.target : null
@@ -106,7 +132,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     mapController.fitBounds(initialBounds);
   }
 
-  // 4. Register Service Worker for 100% Offline PWA Capability
+  // Register Service Worker for 100% Offline PWA Capability
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('./sw.js')
@@ -118,13 +144,4 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     });
   }
-
-  // Expose global app instance for debugging/testing
-  window.GeoApp = {
-    markersManager,
-    solver,
-    offlineManager,
-    mapController,
-    ui
-  };
 });

@@ -37,7 +37,7 @@ jobs:
 
       - name: Package Web/PWA Assets (.zip)
         run: |
-          zip -r veemaps-web-${{ github.ref_name }}.zip index.html manifest.json sw.js css js vendor
+          zip -r veemaps-web-${{ github.ref_name }}.zip index.html manifest.json sw.js assets css js vendor
 
       - name: Prepare Release Artifacts
         run: |

@@ -1,33 +1,120 @@
 /**
- * GeoTrilateration Engine
+ * VeeMaps - Geodesic Trilateration Engine
  * Mathematical Geodesic Multilateration & Circle Intersection Solver
+ * Supports WGS-84 ellipsoid local curvature projection and spherical Haversine mode.
  */
 
 class TrilaterationSolver {
   constructor(options = {}) {
-    this.EARTH_RADIUS = options.earthRadius || 6371000; // meters (WGS-84 mean radius)
-    this.tolerance = options.tolerance || 0.01;        // convergence tolerance in meters
+    this.EARTH_RADIUS = options.earthRadius || 6371000; // Spherical mean radius (m)
+    this.WGS84_A = 6378137.0; // WGS-84 semi-major axis (m)
+    this.WGS84_E2 = 0.0066943799901413165; // WGS-84 first eccentricity squared
+    this.earthModel = options.earthModel || 'wgs84';
+    this.tolerance = options.tolerance || 0.05; // convergence tolerance in meters
     this.maxIterations = options.maxIterations || 100;
   }
 
+  setEarthModel(model) {
+    this.earthModel = model === 'haversine' ? 'haversine' : 'wgs84';
+  }
+
   /**
-   * Convert Degrees to Radians
+   * Compute meters per radian in North (M) and East (N * cos(phi)) at reference latitude
    */
+  getLocalRadii(refLat) {
+    const refPhi = this.toRadians(refLat);
+    if (this.earthModel === 'wgs84') {
+      const sinPhi = Math.sin(refPhi);
+      const denom = 1 - this.WGS84_E2 * sinPhi * sinPhi;
+      const sqrtDenom = Math.sqrt(denom);
+      const M = (this.WGS84_A * (1 - this.WGS84_E2)) / (denom * sqrtDenom);
+      const N = this.WGS84_A / sqrtDenom;
+      return {
+        meridianRadius: M,
+        parallelRadius: N * Math.cos(refPhi)
+      };
+    }
+    return {
+      meridianRadius: this.EARTH_RADIUS,
+      parallelRadius: this.EARTH_RADIUS * Math.cos(refPhi)
+    };
+  }
+
   toRadians(degrees) {
     return (degrees * Math.PI) / 180;
   }
 
-  /**
-   * Convert Radians to Degrees
-   */
   toDegrees(radians) {
     return (radians * 180) / Math.PI;
   }
 
   /**
-   * Great circle distance (Haversine formula) in meters
+   * Geodesic distance in meters (Vincenty inverse on WGS-84 ellipsoid, or Haversine sphere)
    */
   getDistance(lat1, lon1, lat2, lon2) {
+    if (this.earthModel === 'wgs84') {
+      const a = this.WGS84_A;
+      const f = 1 / 298.257223563;
+      const b = a * (1 - f);
+      const phi1 = this.toRadians(lat1);
+      const phi2 = this.toRadians(lat2);
+      const L = this.toRadians(lon2 - lon1);
+
+      const U1 = Math.atan((1 - f) * Math.tan(phi1));
+      const U2 = Math.atan((1 - f) * Math.tan(phi2));
+      const sinU1 = Math.sin(U1);
+      const cosU1 = Math.cos(U1);
+      const sinU2 = Math.sin(U2);
+      const cosU2 = Math.cos(U2);
+
+      let lambda = L;
+      let lambdaP = 2 * Math.PI;
+      let iterLimit = 40;
+      let sinSigma = 0;
+      let cosSigma = 0;
+      let sigma = 0;
+      let sinAlpha = 0;
+      let cosSqAlpha = 0;
+      let cos2SigmaM = 0;
+
+      while (Math.abs(lambda - lambdaP) > 1e-12 && --iterLimit > 0) {
+        const sinLambda = Math.sin(lambda);
+        const cosLambda = Math.cos(lambda);
+        sinSigma = Math.sqrt(
+          (cosU2 * sinLambda) * (cosU2 * sinLambda) +
+          (cosU1 * sinU2 - sinU1 * cosU2 * cosLambda) * (cosU1 * sinU2 - sinU1 * cosU2 * cosLambda)
+        );
+        if (sinSigma === 0) return 0; // Co-incident points
+        cosSigma = sinU1 * sinU2 + cosU1 * cosU2 * cosLambda;
+        sigma = Math.atan2(sinSigma, cosSigma);
+        sinAlpha = (cosU1 * cosU2 * sinLambda) / sinSigma;
+        cosSqAlpha = 1 - sinAlpha * sinAlpha;
+        cos2SigmaM = cosSqAlpha !== 0 ? cosSigma - (2 * sinU1 * sinU2) / cosSqAlpha : 0;
+        const C = (f / 16) * cosSqAlpha * (4 + f * (4 - 3 * cosSqAlpha));
+        lambdaP = lambda;
+        lambda =
+          L +
+          (1 - C) *
+            f *
+            sinAlpha *
+            (sigma + C * sinSigma * (cos2SigmaM + C * cosSigma * (-1 + 2 * cos2SigmaM * cos2SigmaM)));
+      }
+
+      if (iterLimit > 0) {
+        const uSq = (cosSqAlpha * (a * a - b * b)) / (b * b);
+        const A = 1 + (uSq / 16384) * (4096 + uSq * (-768 + uSq * (320 - 175 * uSq)));
+        const B = (uSq / 1024) * (256 + uSq * (-128 + uSq * (74 - 47 * uSq)));
+        const deltaSigma =
+          B *
+          sinSigma *
+          (cos2SigmaM +
+            (B / 4) *
+              (cosSigma * (-1 + 2 * cos2SigmaM * cos2SigmaM) -
+                (B / 6) * cos2SigmaM * (-3 + 4 * sinSigma * sinSigma) * (-3 + 4 * cos2SigmaM * cos2SigmaM)));
+        return b * A * (sigma - deltaSigma);
+      }
+    }
+
     const phi1 = this.toRadians(lat1);
     const phi2 = this.toRadians(lat2);
     const deltaPhi = this.toRadians(lat2 - lat1);
@@ -63,7 +150,8 @@ class TrilaterationSolver {
    * Destination point given start, bearing and distance
    */
   getDestinationPoint(lat, lon, bearingDeg, distanceMeters) {
-    const delta = distanceMeters / this.EARTH_RADIUS;
+    const radius = this.earthModel === 'wgs84' ? this.WGS84_A : this.EARTH_RADIUS;
+    const delta = distanceMeters / radius;
     const theta = this.toRadians(bearingDeg);
     const phi1 = this.toRadians(lat);
     const lambda1 = this.toRadians(lon);
@@ -91,13 +179,12 @@ class TrilaterationSolver {
    * centered around (refLat, refLon)
    */
   projectToLocalPlane(lat, lon, refLat, refLon) {
-    const phi = this.toRadians(lat);
-    const refPhi = this.toRadians(refLat);
+    const { meridianRadius, parallelRadius } = this.getLocalRadii(refLat);
     const deltaLambda = this.toRadians(lon - refLon);
     const deltaPhi = this.toRadians(lat - refLat);
 
-    const x = this.EARTH_RADIUS * deltaLambda * Math.cos(refPhi);
-    const y = this.EARTH_RADIUS * deltaPhi;
+    const x = parallelRadius * deltaLambda;
+    const y = meridianRadius * deltaPhi;
     return { x, y };
   }
 
@@ -105,15 +192,15 @@ class TrilaterationSolver {
    * Unproject local Cartesian plane (x, y in meters) back to geographic (lat, lon)
    */
   unprojectFromLocalPlane(x, y, refLat, refLon) {
-    const refPhi = this.toRadians(refLat);
-    const lat = refLat + this.toDegrees(y / this.EARTH_RADIUS);
-    const lon = refLon + this.toDegrees(x / (this.EARTH_RADIUS * Math.cos(refPhi)));
+    const { meridianRadius, parallelRadius } = this.getLocalRadii(refLat);
+    const safeParallel = Math.abs(parallelRadius) > 1e-3 ? parallelRadius : 1e-3;
+    const lat = refLat + this.toDegrees(y / meridianRadius);
+    const lon = refLon + this.toDegrees(x / safeParallel);
     return { lat, lng: lon };
   }
 
   /**
    * Calculate exact 2-circle intersections on local plane
-   * Returns array of 0, 1 or 2 intersection points { lat, lng, isTangent }
    */
   getCircleIntersections(o1, o2, refLat, refLon) {
     const p1 = this.projectToLocalPlane(o1.lat, o1.lng, refLat, refLon);
@@ -125,11 +212,9 @@ class TrilaterationSolver {
     const dy = p2.y - p1.y;
     const d = Math.hypot(dx, dy);
 
-    if (d === 0) return []; // Concentric circles
+    if (d === 0) return [];
 
-    // Circles do not intersect (too far apart or one inside another)
     if (d > r1 + r2) {
-      // Return midpoint between closest boundaries as approximation
       const factor = r1 + (d - (r1 + r2)) / 2;
       const x = p1.x + (dx * factor) / d;
       const y = p1.y + (dy * factor) / d;
@@ -138,26 +223,21 @@ class TrilaterationSolver {
     }
 
     if (d < Math.abs(r1 - r2)) {
-      // One circle inside another with no touch
       return [];
     }
 
-    // Radical distance from p1 along the center line
     const a = (r1 * r1 - r2 * r2 + d * d) / (2 * d);
     const hSquare = r1 * r1 - a * a;
     const h = Math.sqrt(Math.max(0, hSquare));
 
-    // Intermediate point on center line
     const p2x = p1.x + (dx * a) / d;
     const p2y = p1.y + (dy * a) / d;
 
-    // Tangent condition
     if (h < 1e-4) {
       const geo = this.unprojectFromLocalPlane(p2x, p2y, refLat, refLon);
       return [{ ...geo, isTangent: true }];
     }
 
-    // Two distinct intersection points
     const rx = -dy * (h / d);
     const ry = dx * (h / d);
 
@@ -169,13 +249,9 @@ class TrilaterationSolver {
 
   /**
    * Main Trilateration / Multilateration Solver
-   * Supports:
-   *  - 1 Origin: returns infinite candidate circle description
-   *  - 2 Origins: returns 2 candidate coordinates with ambiguity
-   *  - 3+ Origins: Non-linear least squares optimization (Levenberg-Marquardt)
    */
   solve(origins) {
-    const activeOrigins = origins.filter(o => o.enabled !== false && o.distance > 0);
+    const activeOrigins = origins.filter((o) => o.enabled !== false && o.distance > 0);
 
     if (activeOrigins.length === 0) {
       return { status: 'no_data', message: 'No hay orígenes activos para calcular.' };
@@ -192,16 +268,14 @@ class TrilaterationSolver {
       };
     }
 
-    // Centroid of all origins to use as local projection reference
     const refLat = activeOrigins.reduce((sum, o) => sum + o.lat, 0) / activeOrigins.length;
     const refLon = activeOrigins.reduce((sum, o) => sum + o.lng, 0) / activeOrigins.length;
 
-    // Collect all pairwise intersections
     const allIntersections = [];
     for (let i = 0; i < activeOrigins.length; i++) {
       for (let j = i + 1; j < activeOrigins.length; j++) {
         const pts = this.getCircleIntersections(activeOrigins[i], activeOrigins[j], refLat, refLon);
-        pts.forEach(pt => {
+        pts.forEach((pt) => {
           allIntersections.push({
             ...pt,
             pair: [activeOrigins[i].id || i, activeOrigins[j].id || j]
@@ -224,20 +298,16 @@ class TrilaterationSolver {
       };
     }
 
-    // 3 or more points: Non-linear Least Squares optimization (Gauss-Newton / Levenberg-Marquardt)
-    // Project all active points to local plane
-    const localPoints = activeOrigins.map(o => {
+    const localPoints = activeOrigins.map((o) => {
       const p = this.projectToLocalPlane(o.lat, o.lng, refLat, refLon);
       return { x: p.x, y: p.y, r: o.distance };
     });
 
-    // Seed estimate: Average of pairwise intersections or centroid of origins
     let currX = 0;
     let currY = 0;
 
     if (allIntersections.length > 0) {
-      // Compute centroid of intersections
-      const validPts = allIntersections.map(p => this.projectToLocalPlane(p.lat, p.lng, refLat, refLon));
+      const validPts = allIntersections.map((p) => this.projectToLocalPlane(p.lat, p.lng, refLat, refLon));
       currX = validPts.reduce((acc, p) => acc + p.x, 0) / validPts.length;
       currY = validPts.reduce((acc, p) => acc + p.y, 0) / validPts.length;
     } else {
@@ -245,14 +315,16 @@ class TrilaterationSolver {
       currY = localPoints.reduce((acc, p) => acc + p.y, 0) / localPoints.length;
     }
 
-    // Levenberg-Marquardt Loop
     let lambda = 0.001;
     let converged = false;
     let iteration = 0;
 
     for (iteration = 0; iteration < this.maxIterations; iteration++) {
-      let JtJ_00 = 0, JtJ_01 = 0, JtJ_11 = 0;
-      let Jte_0 = 0, Jte_1 = 0;
+      let JtJ_00 = 0;
+      let JtJ_01 = 0;
+      let JtJ_11 = 0;
+      let Jte_0 = 0;
+      let Jte_1 = 0;
       let totalResidual = 0;
 
       for (let i = 0; i < localPoints.length; i++) {
@@ -260,11 +332,10 @@ class TrilaterationSolver {
         const dx = currX - p.x;
         const dy = currY - p.y;
         const d = Math.hypot(dx, dy) || 1e-6;
-        const err = d - p.r; // residual
+        const err = d - p.r;
 
         totalResidual += err * err;
 
-        // Jacobian row: [ dx/d, dy/d ]
         const jx = dx / d;
         const jy = dy / d;
 
@@ -276,7 +347,6 @@ class TrilaterationSolver {
         Jte_1 += jy * err;
       }
 
-      // Damped Normal equations (J^T J + lambda * I) * delta = - J^T e
       const a = JtJ_00 + lambda;
       const b = JtJ_01;
       const c = JtJ_11 + lambda;
@@ -289,7 +359,6 @@ class TrilaterationSolver {
 
       const deltaX = -(c * Jte_0 - b * Jte_1) / det;
       const deltaY = -(a * Jte_1 - b * Jte_0) / det;
-
       const stepSize = Math.hypot(deltaX, deltaY);
 
       if (stepSize < this.tolerance) {
@@ -299,7 +368,6 @@ class TrilaterationSolver {
         break;
       }
 
-      // Check if candidate step improves residual
       const nextX = currX + deltaX;
       const nextY = currY + deltaY;
       let nextResidual = 0;
@@ -319,7 +387,6 @@ class TrilaterationSolver {
       }
     }
 
-    // Compute final residuals and RMS error
     let sumSquaredErr = 0;
     const originsWithResiduals = activeOrigins.map((o, idx) => {
       const p = localPoints[idx];
@@ -338,12 +405,13 @@ class TrilaterationSolver {
 
     return {
       status: 'solved',
+      earthModel: this.earthModel,
       originCount: activeOrigins.length,
       target: {
         lat: estimatedGeo.lat,
         lng: estimatedGeo.lng,
         accuracyMeters: rmse,
-        confidenceRadius: Math.max(1.0, rmse * 1.96) // 95% confidence interval
+        confidenceRadius: Math.max(1.0, rmse * 1.96)
       },
       allIntersections,
       originsWithResiduals,
@@ -354,8 +422,7 @@ class TrilaterationSolver {
   }
 
   /**
-   * Helper: Suggest a recommended angular bearing to place a next origin
-   * for optimal geometric dilution of precision (GDOP)
+   * Suggest a recommended angular bearing to place a 3rd origin for optimal GDOP
    */
   getRecommendedNextOrigin(activeOrigins, candidatePoints) {
     if (activeOrigins.length < 2 || candidatePoints.length < 2) return null;
@@ -364,17 +431,28 @@ class TrilaterationSolver {
     const bearing = this.getBearing(p1.lat, p1.lng, p2.lat, p2.lng);
     const midLat = (p1.lat + p2.lat) / 2;
     const midLng = (p1.lng + p2.lng) / 2;
+    const separationMeters = this.getDistance(p1.lat, p1.lng, p2.lat, p2.lng);
 
-    // Perpendicular angle to the line between candidates
     const perpBearing = (bearing + 90) % 360;
+    const guideDistance = Math.max(150, Math.min(2500, separationMeters * 0.65));
+    const guideEndA = this.getDestinationPoint(midLat, midLng, perpBearing, guideDistance);
+    const guideEndB = this.getDestinationPoint(midLat, midLng, (perpBearing + 180) % 360, guideDistance);
+
     return {
       midLat,
       midLng,
       suggestedBearing: perpBearing,
-      hint: `Coloca tu siguiente medición en un ángulo perpendicular (~${Math.round(perpBearing)}°) para resolver la ambigüedad con máxima certeza.`
+      separationMeters,
+      guideEndA,
+      guideEndB,
+      hint: `Coloca tu 3er origen en ángulo perpendicular (~${Math.round(perpBearing)}°) para descartar el punto ambiguo.`
     };
   }
 }
 
-// Attach to window
-window.TrilaterationSolver = TrilaterationSolver;
+if (typeof window !== 'undefined') {
+  window.TrilaterationSolver = TrilaterationSolver;
+}
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = TrilaterationSolver;
+}

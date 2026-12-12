@@ -41,7 +41,7 @@ fi
 # 4. Empaquetar versión Web / PWA en .zip
 echo "📦 Empaquetando versión Web / PWA..."
 rm -f "$ZIP_TARGET"
-zip -r "$ZIP_TARGET" index.html manifest.json sw.js css js vendor > /dev/null
+zip -r "$ZIP_TARGET" index.html manifest.json sw.js assets css js vendor > /dev/null
 echo "✅ Versión Web comprimida: $ZIP_TARGET ($(du -h "$ZIP_TARGET" | cut -f1))"
 
 echo ""

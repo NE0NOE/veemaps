@@ -3,20 +3,22 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>VeeMaps - Localizador Geodésico & Mapas Offline</title>
+  <title>VeeMaps - Localizador Geodésico &amp; Mapas Offline</title>
   <meta name="description" content="VeeMaps - Localizador geográfico de puntos mediante trilateración y multilateración geodésica con soporte completo para mapas offline.">
   <link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#0f172a">
-  
-  <!-- Google Fonts -->
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <meta name="theme-color" content="#090d16">
+
+  <!-- Non-blocking Google Fonts with system fallbacks -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  
-  <!-- Leaflet CSS (Offline Local Bundle + CDN Fallback) -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+
+  <!-- Leaflet CSS (Offline Local Bundle) -->
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
-  
+
   <!-- App CSS -->
   <link rel="stylesheet" href="css/main.css">
 </head>
@@ -26,65 +28,31 @@
     <header class="top-nav">
       <div class="brand">
         <div class="brand-logo">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="brand-icon">
-            <circle cx="12" cy="12" r="10"></circle>
-            <circle cx="12" cy="12" r="6"></circle>
-            <circle cx="12" cy="12" r="2"></circle>
-            <line x1="12" y1="2" x2="12" y2="4"></line>
-            <line x1="12" y1="20" x2="12" y2="22"></line>
-            <line x1="2" y1="12" x2="4" y2="12"></line>
-            <line x1="20" y1="12" x2="22" y2="12"></line>
-          </svg>
+          <img src="assets/logo.svg" alt="VeeMaps" class="brand-icon-img">
           <h1>VeeMaps</h1>
         </div>
-        <div class="brand-text">
-          <span id="app-status-badge" class="badge badge-pulse">Listo</span>
-        </div>
+        <span id="app-status-badge" class="badge badge-pulse">Listo</span>
       </div>
 
       <div class="top-actions">
-        <!-- Quick Coordinates / GPS -->
-        <button id="btn-gps" class="btn btn-secondary" title="Mi Ubicación GPS">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="3 11 22 2 13 21 11 13 3 11"></polygon></svg>
-          <span class="btn-text">GPS</span>
+        <!-- Backup Center Trigger with Live Status Dot -->
+        <button id="btn-open-backups" class="btn btn-secondary" title="Centro de Respaldos y Exportación">
+          <span id="backup-status-dot" class="backup-dot backup-dot-ok"></span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>
+          <span class="btn-text">Respaldos</span>
         </button>
-
-        <!-- Quick Marker Colors Dropdown -->
-        <div class="dropdown">
-          <button id="btn-markers-dropdown" class="btn btn-secondary" title="Filtrar Marcadores por Color">
-            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>
-            <span class="btn-text">Marcadores</span>
-          </button>
-          <div class="dropdown-menu dropdown-menu-horizontal" id="markers-dropdown-menu">
-            <div class="color-filter-bar top-color-filter-bar" id="top-color-filters">
-              <button class="filter-pill active" data-color="all">Todos</button>
-              <button class="filter-pill-color" data-color="#0284c7" style="--c: #0284c7;" title="Azul Océano"></button>
-              <button class="filter-pill-color" data-color="#38bdf8" style="--c: #38bdf8;" title="Azul Cyan"></button>
-              <button class="filter-pill-color" data-color="#ec4899" style="--c: #ec4899;" title="Rosa Fucsia"></button>
-              <button class="filter-pill-color" data-color="#f43f5e" style="--c: #f43f5e;" title="Rosa Frambuesa"></button>
-              <button class="filter-pill-color" data-color="#eab308" style="--c: #eab308;" title="Amarillo Sol"></button>
-              <button class="filter-pill-color" data-color="#64748b" style="--c: #64748b;" title="Gris Pizarra"></button>
-            </div>
-          </div>
-        </div>
 
         <!-- Offline Manager Button -->
         <button id="btn-open-offline" class="btn btn-secondary" title="Gestor de Mapas Offline">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
           <span class="btn-text">Offline</span>
-          <span id="offline-badge" class="badge badge-success">Activo</span>
+          <span id="offline-badge" class="badge badge-success">Online</span>
         </button>
 
         <!-- Theme Toggle -->
-        <button id="btn-toggle-theme" class="btn btn-icon btn-ghost" title="Cambiar Tema">
+        <button id="btn-toggle-theme" class="btn btn-icon btn-ghost" title="Cambiar Tema (Oscuro / Claro)">
           <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
           <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
-        </button>
-
-        <!-- Floating Overlay Button -->
-        <button id="btn-floating-overlay" class="btn btn-secondary" title="Superposición Flotante sobre otras Apps (Burbuja)">
-          <span style="font-size: 15px;">🪟</span>
-          <span class="btn-text">Superposición</span>
         </button>
 
         <!-- Toggle Sidebar -->
@@ -101,21 +69,85 @@
       <!-- Map Container -->
       <div id="map" class="map-view"></div>
 
-      <!-- Floating Persistent User Location Chip -->
-      <div id="floating-user-location-chip" class="floating-user-location-chip" title="Tu ubicación actual en vivo - Clic para centrar">
-        <span class="pulse-dot gps-pulse" id="user-location-pulse-dot"></span>
-        <span id="user-location-chip-text" class="location-chip-text">📍 Ubicación Actual: Obteniendo GPS...</span>
-        <button type="button" id="btn-recenter-user-location" class="btn-chip-action" title="Centrar mapa en mi ubicación">Centrar</button>
+      <!-- Explicit Origin Placement Mode Banner -->
+      <div id="placement-mode-banner" class="placement-mode-banner hidden">
+        <span>🎯 Toca cualquier punto del mapa para colocar tu origen</span>
+        <button type="button" id="btn-cancel-placement-banner" class="btn btn-xs btn-secondary">Cancelar</button>
       </div>
 
-      <!-- Floating Map Controls & Dynamic Island HUD -->
+      <!-- Floating Persistent User Location Pill (Tap anywhere to center) -->
+      <button type="button" id="floating-user-location-chip" class="floating-user-location-chip" title="Tu ubicación actual en vivo - Toca para centrar">
+        <span class="pulse-dot gps-pulse" id="user-location-pulse-dot"></span>
+        <span id="user-location-chip-text" class="location-chip-text">📍 Buscando GPS...</span>
+      </button>
+
+      <!-- Grouped Vertical Map Tool Rail (Top-Right) -->
+      <div class="map-control-rail" aria-label="Herramientas del mapa">
+        <div class="rail-group glassmorphism">
+          <button type="button" id="btn-map-zoom-in" class="rail-btn" title="Acercar (+)">+</button>
+          <div class="rail-divider"></div>
+          <button type="button" id="btn-map-zoom-out" class="rail-btn" title="Alejar (−)">−</button>
+        </div>
+
+        <div class="rail-group glassmorphism">
+          <button type="button" id="btn-gps" class="rail-btn" title="Centrar en mi ubicación GPS">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3m0 14v3M2 12h3m14 0h3"></path><circle cx="12" cy="12" r="7" stroke-opacity="0.45"></circle></svg>
+          </button>
+          <div class="rail-divider"></div>
+          <button type="button" id="btn-fit-bounds" class="rail-btn" title="Ajustar vista a todos los puntos">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>
+          </button>
+          <div class="rail-divider"></div>
+          <button type="button" id="btn-custom-coords" class="rail-btn" title="Ir a Coordenadas específicas">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+          </button>
+          <div class="rail-divider"></div>
+          <!-- Map Layers & Visibility Dropdown -->
+          <div class="dropdown layers-dropdown">
+            <button type="button" id="btn-map-layers-menu" class="rail-btn" title="Capas de mapa y visibilidad">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>
+            </button>
+            <div class="dropdown-menu dropdown-menu-right" id="layers-menu-popup">
+              <div class="dropdown-section-title">Mapa Base</div>
+              <button class="dropdown-item layer-choice active" data-layer-key="osm">🗺️ Calles (OpenStreetMap)</button>
+              <button class="dropdown-item layer-choice" data-layer-key="carto_dark">🌑 Oscuro Nativo (ESRI Dark)</button>
+              <button class="dropdown-item layer-choice" data-layer-key="satellite">🛰️ Satélite (ESRI)</button>
+              <button class="dropdown-item layer-choice" data-layer-key="topo">🏔️ Topográfico</button>
+              <button class="dropdown-item layer-choice" data-layer-key="carto">🏙️ Claro Minimalista (ESRI Light)</button>
+              <hr>
+              <div class="dropdown-section-title">Capas Visibles</div>
+              <label class="layer-toggle-row">
+                <input type="checkbox" id="check-vis-user-location" checked>
+                <span>📍 Mi Ubicación Actual</span>
+              </label>
+              <label class="layer-toggle-row">
+                <input type="checkbox" id="check-vis-circles" checked>
+                <span>⭕ Círculos y Radios</span>
+              </label>
+              <label class="layer-toggle-row">
+                <input type="checkbox" id="check-vis-origins" checked>
+                <span>🧭 Puntos de Origen</span>
+              </label>
+              <label class="layer-toggle-row">
+                <input type="checkbox" id="check-vis-residuals" checked>
+                <span>📐 Vectores de Error</span>
+              </label>
+              <label class="layer-toggle-row">
+                <input type="checkbox" id="check-vis-targets" checked>
+                <span>📌 Puntos Guardados</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Floating Dynamic HUD (Top-Left) -->
       <div class="map-hud-overlay">
         <div id="unified-hud-card" class="unified-hud glassmorphism">
-          <!-- Main Action & Status Bar -->
           <div class="hud-top-bar">
-            <button id="btn-add-origin-mode" class="btn btn-primary" title="Toca el mapa o pulsa aquí para agregar un origen">
+            <button id="btn-add-origin-mode" class="btn btn-primary" title="Activa el modo de colocación para tocar el mapa y agregar un origen">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="16"></line><line x1="8" y1="12" x2="16" y2="12"></line></svg>
-              <span id="btn-add-origin-text">+ Agregar Origen</span>
+              <span id="btn-add-origin-text">+ Origen</span>
             </button>
 
             <div class="hud-status-chip">
@@ -124,60 +156,23 @@
             </div>
 
             <div class="hud-quick-actions">
-              <button id="btn-quick-new" class="btn btn-icon btn-secondary" title="Limpiar sesión actual / Nueva medición">
+              <button id="btn-quick-new" class="btn btn-icon btn-secondary" title="Limpiar medición actual">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
               </button>
-              <button id="btn-fit-bounds" class="btn btn-icon btn-secondary" title="Ajustar vista a todos los puntos">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>
-              </button>
-              
-              <!-- Map Layers & Visibility Dropdown -->
-              <div class="dropdown layers-dropdown">
-                <button id="btn-map-layers-menu" class="btn btn-icon btn-secondary" title="Capas de mapa y visibilidad">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>
-                </button>
-                <div class="dropdown-menu dropdown-menu-right" id="layers-menu-popup">
-                  <div class="dropdown-section-title">Mapa Base</div>
-                  <button class="dropdown-item layer-choice active" data-layer-key="osm">🗺️ Calles (OpenStreetMap)</button>
-                  <button class="dropdown-item layer-choice" data-layer-key="satellite">🛰️ Satélite (ESRI)</button>
-                  <button class="dropdown-item layer-choice" data-layer-key="topo">🏔️ Topográfico</button>
-                  <button class="dropdown-item layer-choice" data-layer-key="carto">🏙️ CartoDB Claro</button>
-                  <hr>
-                  <div class="dropdown-section-title">Capas Visibles</div>
-                  <label class="layer-toggle-row">
-                    <input type="checkbox" id="check-vis-user-location" checked>
-                    <span>📍 Mi Ubicación Actual</span>
-                  </label>
-                  <label class="layer-toggle-row">
-                    <input type="checkbox" id="check-vis-circles" checked>
-                    <span>⭕ Círculos de Distancia</span>
-                  </label>
-                  <label class="layer-toggle-row">
-                    <input type="checkbox" id="check-vis-origins" checked>
-                    <span>📍 Puntos de Origen</span>
-                  </label>
-                  <label class="layer-toggle-row">
-                    <input type="checkbox" id="check-vis-targets" checked>
-                    <span>📌 Puntos Guardados</span>
-                  </label>
-                </div>
-              </div>
-
               <button id="btn-minimize-hud" class="btn btn-icon btn-ghost" title="Plegar / Desplegar detalles">▼</button>
             </div>
           </div>
 
-          <!-- Dynamic Telemetry / Solver Details Body -->
           <div id="telemetry-body" class="telemetry-content">
             <p id="solver-message" class="solver-hint">
-              💡 Haz clic en cualquier lugar del mapa para agregar tu punto de origen y distancia.
+              💡 Pulsa <strong>+ Origen</strong> y toca el mapa (o clic derecho) para agregar un punto y su distancia.
             </p>
 
             <!-- 2-Origins Candidate Intersections Box -->
             <div id="target-candidates-box" class="candidates-display hidden">
               <div class="candidates-title-row">
                 <span class="candidates-title-text">📍 2 Candidatos Encontrados:</span>
-                <small style="color: var(--text-secondary);">Selecciona uno para guardarlo o agrega un 3er origen.</small>
+                <small id="gdop-recommendation-hint" class="gdop-hint-pill">Selecciona uno o agrega un 3er origen.</small>
               </div>
               <div id="candidates-list" class="candidates-list"></div>
             </div>
@@ -190,7 +185,7 @@
               </div>
               <div class="coord-subrow">
                 <span id="target-accuracy-badge" class="badge badge-success">Precisión: ±0.0m</span>
-                <span id="target-method-badge" class="badge badge-secondary">Método: Mínimos Cuadrados</span>
+                <span id="target-method-badge" class="badge badge-secondary">WGS-84 LM</span>
               </div>
               <div class="action-buttons-compact">
                 <button id="btn-target-as-origin" class="btn btn-sm btn-outline" title="Crear un nuevo origen en la posición de este objetivo">
@@ -198,15 +193,13 @@
                 </button>
                 <button id="btn-save-as-target" class="btn btn-sm btn-primary">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>
-                  Guardar Punto
+                  Guardar
                 </button>
                 <button id="btn-copy-coords" class="btn btn-sm btn-outline" title="Copiar Coordenadas">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-                  Copiar
                 </button>
                 <button id="btn-center-target" class="btn btn-sm btn-ghost" title="Centrar en el mapa">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="22" y1="12" x2="18" y2="12"></line><line x1="6" y1="12" x2="2" y2="12"></line><line x1="12" y1="6" x2="12" y2="2"></line><line x1="12" y1="22" x2="12" y2="18"></line></svg>
-                  Centrar
                 </button>
               </div>
             </div>
@@ -219,7 +212,6 @@
 
       <!-- Collapsible Control Panel (Sidebar) -->
       <aside id="sidebar" class="sidebar glassmorphism">
-        <!-- Sidebar Tabs -->
         <div class="sidebar-tabs">
           <button class="tab-btn active" data-tab="tab-origins">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="3"></circle></svg>
@@ -236,14 +228,14 @@
           <button id="btn-close-sidebar" class="sidebar-close-btn" title="Ocultar Panel Lateral">✕</button>
         </div>
 
-        <!-- TAB 1: ORIGINS (Mediciones) -->
+        <!-- TAB 1: ORIGINS -->
         <div id="tab-origins" class="tab-content active">
           <div class="origins-tab-toolbar">
             <button id="btn-origin-from-gps" class="btn btn-sm btn-primary" title="Crear un nuevo origen en tu ubicación GPS actual">
               📍 Mi GPS
             </button>
             <button id="btn-preset-origins" class="btn btn-sm btn-secondary" title="Ver y usar orígenes predeterminados o favoritos">
-              ⭐ Predeterminados
+              ⭐ Favoritos
             </button>
             <button id="btn-toggle-manual-form" class="btn btn-sm btn-outline" title="Ingresar coordenadas manualmente">
               ➕ Manual
@@ -293,33 +285,29 @@
             </div>
           </div>
 
-          <!-- Origins List -->
           <div class="origins-list-container">
             <div class="section-title-row">
               <h4>Orígenes Activos</h4>
               <span class="helper-text" id="origins-helper-text">0 registrados</span>
             </div>
-            <div id="origins-list" class="origins-list">
-              <!-- Dynamically populated -->
-            </div>
+            <div id="origins-list" class="origins-list"></div>
           </div>
         </div>
 
-        <!-- TAB 2: SAVED TARGETS (Base de Datos de Puntos Finales & Comparación) -->
+        <!-- TAB 2: SAVED TARGETS -->
         <div id="tab-saved-markers" class="tab-content">
           <div class="database-tab-toolbar">
             <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
               <button id="btn-toggle-compare-mode" class="btn btn-sm btn-outline">
-                ⚖️ Comparar Puntos
+                ⚖️ Comparar
               </button>
               <button id="btn-toggle-all-targets-vis" class="btn btn-sm btn-secondary" title="Ocultar o mostrar todos los marcadores guardados en el mapa">
                 👁️ Ocultar Todos
               </button>
             </div>
-            <span class="helper-text" id="database-count-helper">0 puntos en base de datos</span>
+            <span class="helper-text" id="database-count-helper">0 en base de datos</span>
           </div>
 
-          <!-- Comparison Results Card (Shows up when 2 targets are selected) -->
           <div id="comparison-card" class="card comparison-card hidden">
             <div class="comparison-header">
               <h4 class="card-title" style="margin-bottom: 0;">⚖️ Comparación Geodésica</h4>
@@ -334,7 +322,6 @@
             <input type="text" id="input-search-saved" class="form-control" placeholder="🔍 Buscar por nombre, descripción o categoría...">
           </div>
 
-          <!-- Color Swatch Filter Bar -->
           <div class="color-filter-bar" id="saved-color-filters">
             <button class="filter-pill active" data-color="all" id="btn-filter-all">Todos</button>
             <button class="filter-pill-color" data-color="#0284c7" style="--c: #0284c7;" title="Azul Océano"></button>
@@ -345,28 +332,24 @@
             <button class="filter-pill-color" data-color="#64748b" style="--c: #64748b;" title="Gris Pizarra"></button>
           </div>
 
-          <div id="saved-markers-list" class="saved-list">
-            <!-- Dynamic items -->
-          </div>
+          <div id="saved-markers-list" class="saved-list"></div>
 
           <div class="tab-footer-actions">
-            <button id="btn-export-geojson" class="btn btn-outline btn-block">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-              Exportar GeoJSON / KML
+            <button id="btn-open-backups-saved" class="btn btn-primary btn-block">
+              💾 Respaldos y Exportar (JSON / KML / GPX)
             </button>
           </div>
         </div>
 
-        <!-- TAB 3: SETTINGS & EXPORT / IMPORT -->
+        <!-- TAB 3: SETTINGS & BACKUPS -->
         <div id="tab-settings" class="tab-content">
-          <!-- Solver Settings -->
           <div class="card settings-card">
             <h4 class="card-title">📐 Configuración de Trilateración</h4>
             <div class="form-group">
               <label>Modelo de Tierra:</label>
               <select id="select-earth-model" class="form-control">
-                <option value="wgs84">WGS-84 Geodésico Esférico (R = 6,371,000 m)</option>
-                <option value="haversine">Haversine Gran Círculo</option>
+                <option value="wgs84">WGS-84 Elipsoide Local (Alta Precisión)</option>
+                <option value="haversine">Esfera Haversine (R = 6,371,000 m)</option>
               </select>
             </div>
             <div class="form-group">
@@ -378,51 +361,156 @@
               <label for="check-show-intersections">Mostrar puntos de intersección entre pares</label>
             </div>
             <div class="form-check">
+              <input type="checkbox" id="check-show-residuals" checked>
+              <label for="check-show-residuals">Mostrar vectores de error (3+ orígenes)</label>
+            </div>
+            <div class="form-check">
               <input type="checkbox" id="check-show-circle-fill" checked>
               <label for="check-show-circle-fill">Relleno translúcido en círculos</label>
             </div>
           </div>
 
-          <!-- Backup and Data Management -->
           <div class="card settings-card">
-            <h4 class="card-title">💾 Respaldo y Transferencia de Puntos</h4>
+            <h4 class="card-title">💾 Centro de Respaldos</h4>
+            <div id="settings-backup-summary" class="backup-summary-inline">
+              Cargando estado de respaldo...
+            </div>
             <div class="btn-group-vertical">
-              <button id="btn-export-json" class="btn btn-secondary" title="Exportar archivo de puntos para transferir a otro dispositivo">
-                📤 Exportar Copia de Seguridad (JSON)
+              <button id="btn-open-backups-settings" class="btn btn-primary">
+                💾 Abrir Centro de Respaldos e Importación
               </button>
-              <button id="btn-import-json-trigger" class="btn btn-secondary" title="Importar puntos desde otro dispositivo y unificarlos con los actuales">
-                📥 Importar y Unificar Puntos (JSON / GeoJSON)
-              </button>
-              <div class="backup-note-pill" style="font-size: 11px; color: var(--text-secondary); background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: var(--radius-sm); padding: 6px 10px; margin: 4px 0 6px 0; line-height: 1.35;">
-                🔗 <strong>Unificación automática:</strong> Al importar un archivo en este dispositivo, los puntos se combinan de forma inteligente con los que ya tienes guardados. <em>¡Nunca se borran tus puntos actuales!</em>
-              </div>
-              <input type="file" id="input-import-file" accept=".json,.geojson" style="display: none;">
               <button id="btn-reset-all-data" class="btn btn-outline-danger">
                 🗑️ Borrar Todos los Datos Locales
               </button>
             </div>
           </div>
 
-          <!-- Floating Overlay Settings Card -->
           <div class="card settings-card">
             <h4 class="card-title">🪟 Superposición Flotante (Sobre otras Apps)</h4>
             <p style="font-size: 12px; color: var(--text-secondary); margin: 4px 0 10px 0; line-height: 1.4;">
-              Muestra una burbuja flotante arrastrable para registrar o modificar orígenes con su radio geodésico en tiempo real mientras usas otras apps (repartos, Google Maps, mensajería).
+              Muestra una burbuja flotante arrastrable para registrar o modificar orígenes con su radio geodésico mientras usas otras apps.
             </p>
-            <button id="btn-start-overlay-service" class="btn btn-primary" style="width: 100%; justify-content: center; gap: 8px;">
+            <button id="btn-start-overlay-service" class="btn btn-secondary" style="width: 100%; justify-content: center; gap: 8px;">
               <span>🚀 Activar Burbuja Flotante</span>
             </button>
           </div>
 
-          <!-- App Info -->
           <div class="card settings-card info-card">
             <h4>ℹ️ Acerca de VeeMaps</h4>
-            <p>Herramienta profesional diseñada para localización geográfica, búsqueda de objetivos y cálculo geodésico mediante trilateración y círculos geodésicos con soporte 100% offline.</p>
-            <div class="version-tag">VeeMaps v2.0 • Cartografía & Georreferenciación</div>
+            <p>Herramienta profesional diseñada para localización geográfica, búsqueda de objetivos y cálculo geodésico mediante trilateración con soporte 100% offline.</p>
+            <div class="version-tag">VeeMaps v2.1 • Cartografía &amp; Georreferenciación</div>
           </div>
         </div>
       </aside>
     </main>
+
+    <!-- Modal: Visual Backup & Export Center -->
+    <div id="modal-backups" class="modal-backdrop hidden">
+      <div class="modal-dialog modal-md glassmorphism">
+        <div class="modal-header">
+          <div class="modal-title-wrap">
+            <span style="font-size: 20px;">💾</span>
+            <h3>Centro de Respaldos y Exportación</h3>
+          </div>
+          <button class="btn-close-modal" id="btn-close-backups-modal">✕</button>
+        </div>
+        <div class="modal-body">
+          <!-- Status Banner -->
+          <div id="backup-status-banner" class="backup-status-banner status-ok">
+            <div class="backup-banner-icon" id="backup-banner-icon">✅</div>
+            <div class="backup-banner-info">
+              <strong id="backup-banner-title">Respaldo al día</strong>
+              <span id="backup-banner-subtitle">Sin cambios pendientes</span>
+            </div>
+          </div>
+
+          <!-- Inventory Grid -->
+          <div class="backup-inventory-grid">
+            <div class="inventory-stat">
+              <span class="stat-num" id="bkp-stat-targets">0</span>
+              <span class="stat-label">Puntos Guardados</span>
+            </div>
+            <div class="inventory-stat">
+              <span class="stat-num" id="bkp-stat-origins">0</span>
+              <span class="stat-label">Orígenes Activos</span>
+            </div>
+            <div class="inventory-stat">
+              <span class="stat-num" id="bkp-stat-presets">0</span>
+              <span class="stat-label">Favoritos</span>
+            </div>
+            <div class="inventory-stat">
+              <span class="stat-num" id="bkp-stat-media">0 (0 KB)</span>
+              <span class="stat-label">Fotos Adjuntas</span>
+            </div>
+          </div>
+
+          <!-- Export Section -->
+          <div class="backup-section-box">
+            <h4 class="backup-section-title">📤 Exportar Respaldo o Mapa</h4>
+            <label class="layer-toggle-row" style="margin-bottom: 8px; padding-left: 0;">
+              <input type="checkbox" id="check-backup-include-media" checked>
+              <span>Incluir fotos adjuntas en el respaldo JSON completo</span>
+            </label>
+            <button id="btn-export-json" class="btn btn-primary btn-block" style="margin-bottom: 8px;">
+              📤 Descargar Respaldo Completo (.json)
+            </button>
+            <div class="export-formats-row">
+              <button id="btn-export-geojson" class="btn btn-sm btn-secondary">🌐 GeoJSON</button>
+              <button id="btn-export-kml" class="btn btn-sm btn-secondary">🌍 KML (Google Earth)</button>
+              <button id="btn-export-gpx" class="btn btn-sm btn-secondary">🧭 GPX (GPS)</button>
+            </div>
+          </div>
+
+          <!-- Import Section with Preview -->
+          <div class="backup-section-box">
+            <h4 class="backup-section-title">📥 Importar / Restaurar Puntos</h4>
+            <p class="helper-text" style="margin-bottom: 8px;">
+              Admite respaldos <strong>.json</strong>, <strong>.geojson</strong>, <strong>.kml</strong> y <strong>.gpx</strong> con vista previa antes de aplicar cambios.
+            </p>
+            <input type="file" id="input-import-file" accept=".json,.geojson,.kml,.gpx" style="display: none;">
+            <button id="btn-import-json-trigger" class="btn btn-outline btn-block">
+              📂 Seleccionar Archivo para Vista Previa...
+            </button>
+
+            <!-- Import Preview Card (hidden until file parsed) -->
+            <div id="import-preview-card" class="import-preview-card hidden">
+              <div class="import-preview-header">
+                <strong id="import-preview-format">Archivo detectado</strong>
+                <button type="button" id="btn-cancel-import-preview" class="btn-close-icon" title="Descartar archivo">✕</button>
+              </div>
+              <div id="import-preview-stats" class="import-preview-stats"></div>
+              <div id="import-preview-samples" class="import-preview-samples"></div>
+              <div class="import-mode-selector">
+                <label class="import-mode-option">
+                  <input type="radio" name="import-mode" value="merge" checked>
+                  <span><strong>Unificar (Seguro):</strong> Agrega nuevos y actualiza existentes sin borrar tus puntos actuales.</span>
+                </label>
+                <label class="import-mode-option">
+                  <input type="radio" name="import-mode" value="replace">
+                  <span><strong>Reemplazar Todo:</strong> Sustituye los puntos actuales por los del respaldo.</span>
+                </label>
+              </div>
+              <div class="import-preview-actions">
+                <button type="button" id="btn-confirm-import-apply" class="btn btn-sm btn-primary" style="flex: 1;">
+                  ✓ Aplicar Importación
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Recent Backup History -->
+          <div class="backup-section-box" style="margin-bottom: 0;">
+            <h4 class="backup-section-title">🕒 Actividad Reciente</h4>
+            <div id="backup-history-list" class="backup-history-list">
+              <div class="helper-text">Sin respaldos ni importaciones registradas aún.</div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" id="btn-close-backups-footer">Cerrar</button>
+        </div>
+      </div>
+    </div>
 
     <!-- Modal: Offline Map Downloader -->
     <div id="modal-offline" class="modal-backdrop hidden">
@@ -480,7 +568,6 @@
             </div>
           </div>
 
-          <!-- Estimation & Storage Info -->
           <div class="storage-estimate-box">
             <div class="stat-col">
               <span class="stat-num" id="estimate-tile-count">~1,420</span>
@@ -496,7 +583,6 @@
             </div>
           </div>
 
-          <!-- Download Progress Bar -->
           <div id="download-progress-wrap" class="progress-wrap hidden">
             <div class="progress-labels">
               <span id="download-progress-status">Descargando teselas...</span>
@@ -507,7 +593,6 @@
             </div>
           </div>
 
-          <!-- Stored offline packs management -->
           <div class="stored-packs-section">
             <div class="section-title-row">
               <h4>Zonas Guardadas en este Dispositivo</h4>
@@ -541,15 +626,14 @@
         <div class="modal-body">
           <form id="form-save-target">
             <input type="hidden" id="target-edit-id" value="">
-            
+
             <div class="form-group">
               <label>Nombre del Punto Final / Etiqueta:*</label>
               <input type="text" id="target-name-input" class="form-control" placeholder="Ej: Antena Repetidora 01, Objetivo Managua Sur..." required>
             </div>
 
-            <!-- 6 Preset Colors + Optional Spectrum Picker -->
             <div class="form-group">
-              <label>Color de la Etiqueta (6 Colores Predeterminados):</label>
+              <label>Color de la Etiqueta:</label>
               <div class="preset-color-swatches" id="target-color-swatches">
                 <button type="button" class="swatch-btn active" data-color="#0284c7" style="--swatch: #0284c7;" title="Azul Océano"></button>
                 <button type="button" class="swatch-btn" data-color="#38bdf8" style="--swatch: #38bdf8;" title="Azul Cyan Neón"></button>
@@ -601,29 +685,28 @@
               <textarea id="target-desc-input" class="form-control" rows="2" placeholder="Añade detalles, referencias del lugar, observaciones visuales, etc."></textarea>
             </div>
 
-            <!-- Multimedia Section (Photos and Videos) -->
             <div class="form-group">
               <div class="section-title-row">
                 <label>📷 Fotos y Videos Adjuntos:</label>
                 <div style="display: flex; gap: 6px; align-items: center;">
                   <button type="button" id="btn-paste-media" class="btn btn-xs btn-outline" title="Pegar imagen o video copiado en el portapapeles (Ctrl+V)">
-                    📋 Pegar Portapapeles
+                    📋 Pegar
                   </button>
                   <label for="target-media-input" class="btn btn-xs btn-outline" style="margin-bottom: 0; cursor: pointer;">
-                    ➕ Adjuntar Archivo
+                    ➕ Adjuntar
                   </label>
                 </div>
                 <input type="file" id="target-media-input" accept="image/*,video/*" multiple style="display: none;">
               </div>
               <div id="target-media-preview-container" class="media-preview-grid">
                 <div class="empty-media-hint" id="empty-media-hint">
-                  Sin archivos adjuntos. Usa <strong>"Adjuntar"</strong>, presiona <strong>Ctrl + V</strong> o arrastra archivos aquí.
+                  Sin archivos adjuntos. Usa <strong>"Adjuntar"</strong> o presiona <strong>Ctrl + V</strong>.
                 </div>
               </div>
             </div>
 
             <div class="target-metadata-summary">
-              <small>ℹ️ Se guardará en la base de datos offline (IndexedDB) con soporte total sin conexión.</small>
+              <small>ℹ️ Las fotos se optimizan y guardan en IndexedDB sin saturar la memoria rápida.</small>
             </div>
           </form>
         </div>
@@ -684,7 +767,7 @@
       </div>
     </div>
 
-    <!-- Modal: Two-Step Safety Deletion Confirmation for Saved Targets -->
+    <!-- Modal: Two-Step Safety Deletion Confirmation -->
     <div id="modal-delete-confirm" class="modal-backdrop hidden">
       <div class="modal-dialog modal-sm glassmorphism">
         <div class="modal-header">
@@ -694,8 +777,7 @@
           </div>
           <button class="btn-close-modal" id="btn-close-delete-modal">✕</button>
         </div>
-        
-        <!-- Step 1: Initial Warning with Details -->
+
         <div id="delete-step-1" class="modal-body">
           <div class="delete-warning-banner">
             <div class="delete-warning-icon">⚠️</div>
@@ -714,11 +796,10 @@
           </div>
 
           <p style="margin-top: 12px; font-size: 12px; color: var(--text-secondary); line-height: 1.4;">
-            Esta acción borrará permanentemente las notas de campo, fotos y el snapshot de los círculos de medición asociados en este dispositivo.
+            Esta acción borrará permanentemente las notas de campo, fotos y el snapshot de los círculos asociados en este dispositivo.
           </p>
         </div>
 
-        <!-- Step 2: Final Critical Confirmation -->
         <div id="delete-step-2" class="modal-body hidden">
           <div class="delete-danger-banner">
             <div class="delete-warning-icon">🛑</div>
@@ -757,20 +838,17 @@
         <div class="modal-header">
           <div class="modal-title-wrap">
             <span style="font-size: 20px;">⭐</span>
-            <h3>Orígenes Predeterminados</h3>
+            <h3>Orígenes Favoritos</h3>
           </div>
           <button class="btn-close-modal" id="btn-close-preset-origins-modal">✕</button>
         </div>
         <div class="modal-body">
           <p class="modal-intro">Puntos frecuentes o estaciones de referencia guardadas para agregar rápidamente a cualquier medición:</p>
-          
-          <div id="preset-origins-list" class="preset-origins-list-container">
-            <!-- Rendered dynamically -->
-          </div>
+
+          <div id="preset-origins-list" class="preset-origins-list-container"></div>
 
           <hr style="border: 0; border-top: 1px solid var(--border-color); margin: 16px 0;">
 
-          <!-- Form to add a new preset -->
           <div class="add-preset-form-wrap">
             <h4 style="font-size: 13px; font-weight: 600; color: var(--text-primary); margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between;">
               <span>➕ Guardar Nuevo Punto Frecuente</span>
@@ -808,7 +886,7 @@
               </div>
             </div>
             <button type="button" id="btn-save-new-preset" class="btn btn-sm btn-primary btn-block">
-              💾 Guardar en Predeterminados
+              💾 Guardar en Favoritos
             </button>
           </div>
         </div>
@@ -822,7 +900,10 @@
     <div id="modal-custom-coords" class="modal-backdrop hidden">
       <div class="modal-dialog modal-sm glassmorphism">
         <div class="modal-header">
-          <h3>Ir a Coordenadas</h3>
+          <div class="modal-title-wrap">
+            <span style="font-size: 18px;">🌐</span>
+            <h3>Ir a Coordenadas</h3>
+          </div>
           <button class="btn-close-modal" id="btn-close-coords-modal">✕</button>
         </div>
         <div class="modal-body">
@@ -859,9 +940,7 @@
           </div>
           <button class="image-viewer-nav-btn next" id="btn-next-image" title="Foto siguiente (→)" aria-label="Foto siguiente">❯</button>
         </div>
-        <div id="image-viewer-thumbs" class="image-viewer-thumbs">
-          <!-- Dynamic thumbnails track -->
-        </div>
+        <div id="image-viewer-thumbs" class="image-viewer-thumbs"></div>
       </div>
     </div>
 
@@ -876,7 +955,7 @@
       document.write('<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"><\/script>');
     }
   </script>
-  
+
   <!-- Core Application Scripts -->
   <script src="js/trilateration.js"></script>
   <script src="js/offline-manager.js"></script>

@@ -1,6 +1,7 @@
 /**
- * GeoTrilateración - Map Controller
- * Leaflet map setup, rendering layers, circles, target markers, comparison lines and interactive drawing
+ * VeeMaps - Map Controller
+ * Leaflet map setup, offline layers, geodesic circles, GDOP guides,
+ * residual vectors, target markers, comparison lines & interactive placement.
  */
 
 class MapController {
@@ -8,11 +9,13 @@ class MapController {
     this.containerId = containerId;
     this.options = options;
     this.map = null;
-    this.tileLayer = null;
 
     // Layer Groups
     this.originsLayer = L.layerGroup();
     this.circlesLayer = L.layerGroup();
+    this.circleLabelsLayer = L.layerGroup();
+    this.recommendationLayer = L.layerGroup();
+    this.residualsLayer = L.layerGroup();
     this.intersectionsLayer = L.layerGroup();
     this.targetLayer = L.layerGroup();
     this.savedTargetsLayer = L.layerGroup();
@@ -32,6 +35,7 @@ class MapController {
 
     // Callbacks
     this.onOriginPlaced = options.onOriginPlaced || null;
+    this.onPlacementCancelled = options.onPlacementCancelled || null;
     this.onOriginMoved = options.onOriginMoved || null;
     this.onOriginUpdated = options.onOriginUpdated || null;
     this.onOriginDeleted = options.onOriginDeleted || null;
@@ -46,13 +50,23 @@ class MapController {
     this.onReviewTarget = options.onReviewTarget || null;
     this.onLocationAsOrigin = options.onLocationAsOrigin || null;
     this.onSaveLocationAsTarget = options.onSaveLocationAsTarget || null;
+    this.onOpenTargetMedia = options.onOpenTargetMedia || null;
+  }
+
+  escapeHtml(str) {
+    return String(str === undefined || str === null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
   /**
    * Initialize Leaflet map
    */
-  init(offlineManager) {
-    const defaultCenter = [12.1364, -86.2514]; // Managua, Nicaragua
+  init(offlineManager, initialBaseLayer = 'osm') {
+    const defaultCenter = [12.1364, -86.2514];
     const defaultZoom = 13;
 
     this.map = L.map(this.containerId, {
@@ -62,48 +76,106 @@ class MapController {
       preferCanvas: true
     });
 
-    // Add minimal zoom control top-right
-    L.control.zoom({ position: 'topright' }).addTo(this.map);
-
     // Base Tile Layers
     this.baseLayers = {
       osm: {
         name: '🗺️ Calles (OpenStreetMap)',
+        invertInDark: true,
         layer: offlineManager
-          ? offlineManager.createOfflineTileLayer()
+          ? offlineManager.createOfflineTileLayer('osm', 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+              maxZoom: 19,
+              attribution: '&copy; OpenStreetMap'
+            })
           : L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
               maxZoom: 19,
               attribution: '&copy; OpenStreetMap'
             })
       },
+      carto_dark: {
+        name: '🌑 Oscuro Nativo (ESRI Dark)',
+        invertInDark: false,
+        layer: L.layerGroup([
+          offlineManager
+            ? offlineManager.createOfflineTileLayer(
+                'esri_dark_base',
+                'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+                { maxZoom: 19, maxNativeZoom: 16, attribution: 'Tiles &copy; Esri' }
+              )
+            : L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+                maxZoom: 19,
+                maxNativeZoom: 16,
+                attribution: 'Tiles &copy; Esri'
+              }),
+          offlineManager
+            ? offlineManager.createOfflineTileLayer(
+                'esri_dark_ref',
+                'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+                { maxZoom: 19, maxNativeZoom: 16, attribution: 'Tiles &copy; Esri' }
+              )
+            : L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
+                maxZoom: 19,
+                maxNativeZoom: 16,
+                attribution: 'Tiles &copy; Esri'
+              })
+        ])
+      },
       satellite: {
-        name: '🛰️ Satélite (ESRI World Imagery)',
+        name: '🛰️ Satélite (ESRI Imagery)',
+        invertInDark: false,
         layer: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-          maxZoom: 18,
-          attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics'
+          maxZoom: 19,
+          maxNativeZoom: 18,
+          attribution: 'Tiles &copy; Esri'
         })
       },
       topo: {
         name: '🏔️ Topográfico (OpenTopoMap)',
+        invertInDark: false,
         layer: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
           maxZoom: 17,
           attribution: '&copy; OpenTopoMap (CC-BY-SA)'
         })
       },
       carto: {
-        name: '🏙️ CartoDB Claro',
-        layer: L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-          maxZoom: 19,
-          attribution: '&copy; CARTO'
-        })
+        name: '🏙️ Claro Minimalista (ESRI Light)',
+        invertInDark: false,
+        layer: L.layerGroup([
+          offlineManager
+            ? offlineManager.createOfflineTileLayer(
+                'esri_light_base',
+                'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+                { maxZoom: 19, maxNativeZoom: 16, attribution: 'Tiles &copy; Esri' }
+              )
+            : L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+                maxZoom: 19,
+                maxNativeZoom: 16,
+                attribution: 'Tiles &copy; Esri'
+              }),
+          offlineManager
+            ? offlineManager.createOfflineTileLayer(
+                'esri_light_ref',
+                'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+                { maxZoom: 19, maxNativeZoom: 16, attribution: 'Tiles &copy; Esri' }
+              )
+            : L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
+                maxZoom: 19,
+                maxNativeZoom: 16,
+                attribution: 'Tiles &copy; Esri'
+              })
+        ])
       }
     };
 
-    this.currentBaseLayerKey = 'osm';
-    this.baseLayers.osm.layer.addTo(this.map);
+    const startKey = this.baseLayers[initialBaseLayer] ? initialBaseLayer : 'osm';
+    this.currentBaseLayerKey = startKey;
+    this.baseLayers[startKey].layer.addTo(this.map);
+    this.updateDarkTileFilter();
 
     // Add Layer Groups to Map in strict Z-order
     this.circlesLayer.addTo(this.map);
+    this.circleLabelsLayer.addTo(this.map);
+    this.recommendationLayer.addTo(this.map);
+    this.residualsLayer.addTo(this.map);
     this.comparisonLayer.addTo(this.map);
     this.originsLayer.addTo(this.map);
     this.intersectionsLayer.addTo(this.map);
@@ -113,30 +185,56 @@ class MapController {
     this.selectionLayer.addTo(this.map);
     this.userLocationLayer.addTo(this.map);
 
-    // Setup map events
     this.setupEvents();
   }
 
-  setBaseLayer(layerKey) {
-    if (!this.baseLayers[layerKey]) return;
-    if (this.currentBaseLayerKey === layerKey) return;
+  updateDarkTileFilter() {
+    const mapEl = document.getElementById(this.containerId);
+    if (!mapEl) return;
+    const cfg = this.baseLayers[this.currentBaseLayerKey];
+    const shouldInvert = !!(cfg && cfg.invertInDark);
+    mapEl.classList.toggle('map-invert-dark', shouldInvert);
+  }
 
-    this.map.removeLayer(this.baseLayers[this.currentBaseLayerKey].layer);
-    this.baseLayers[layerKey].layer.addTo(this.map);
-    this.currentBaseLayerKey = layerKey;
+  setBaseLayer(layerKey) {
+    if (!this.baseLayers[layerKey]) return null;
+    if (this.currentBaseLayerKey !== layerKey) {
+      this.map.removeLayer(this.baseLayers[this.currentBaseLayerKey].layer);
+      this.baseLayers[layerKey].layer.addTo(this.map);
+      this.currentBaseLayerKey = layerKey;
+    }
+    this.updateDarkTileFilter();
     return this.baseLayers[layerKey].name;
   }
 
-  cycleBaseLayer() {
-    const keys = Object.keys(this.baseLayers);
-    const currentIndex = keys.indexOf(this.currentBaseLayerKey);
-    const nextIndex = (currentIndex + 1) % keys.length;
-    const nextKey = keys[nextIndex];
-    return this.setBaseLayer(nextKey);
+  getCurrentLayerTemplate() {
+    if (this.currentBaseLayerKey === 'carto_dark') {
+      return {
+        layerKey: 'esri_dark_base',
+        urlTemplate: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'
+      };
+    }
+    if (this.currentBaseLayerKey === 'carto') {
+      return {
+        layerKey: 'esri_light_base',
+        urlTemplate: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}'
+      };
+    }
+    return { layerKey: 'osm', urlTemplate: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png' };
   }
 
   setupEvents() {
+    // Explicit placement mode: single click places origin only when mode is active
     this.map.on('click', (e) => {
+      if (this.isDrawingBoxMode) return;
+      if (this.isAddingOriginMode && this.onOriginPlaced) {
+        this.onOriginPlaced(e.latlng);
+      }
+    });
+
+    // Power-user shortcut: right click / long press contextmenu always lets user place origin
+    this.map.on('contextmenu', (e) => {
+      if (this.isDrawingBoxMode) return;
       if (this.onOriginPlaced) {
         this.onOriginPlaced(e.latlng);
       }
@@ -172,6 +270,8 @@ class MapController {
         this.boxStartPoint = null;
         this.map.dragging.enable();
         this.isDrawingBoxMode = false;
+        const mapEl = document.getElementById(this.containerId);
+        if (mapEl) mapEl.style.cursor = '';
         if (this.onBoxSelected) {
           this.onBoxSelected(bounds);
         }
@@ -180,12 +280,11 @@ class MapController {
   }
 
   setAddOriginMode(enabled) {
-    this.isAddingOriginMode = enabled;
+    this.isAddingOriginMode = !!enabled;
     const mapEl = document.getElementById(this.containerId);
-    if (enabled) {
-      mapEl.style.cursor = 'crosshair';
-    } else {
-      mapEl.style.cursor = '';
+    if (mapEl) {
+      mapEl.style.cursor = this.isAddingOriginMode ? 'crosshair' : '';
+      mapEl.classList.toggle('map-placement-active', this.isAddingOriginMode);
     }
   }
 
@@ -194,7 +293,7 @@ class MapController {
     this.selectionLayer.clearLayers();
     this.selectionRectangle = null;
     const mapEl = document.getElementById(this.containerId);
-    mapEl.style.cursor = 'crosshair';
+    if (mapEl) mapEl.style.cursor = 'crosshair';
   }
 
   clearSelectionBox() {
@@ -203,7 +302,15 @@ class MapController {
   }
 
   setView(lat, lng, zoom = 14) {
-    this.map.flyTo([lat, lng], zoom, { duration: 1.0 });
+    this.map.flyTo([lat, lng], zoom, { duration: 0.85 });
+  }
+
+  zoomIn() {
+    if (this.map) this.map.zoomIn();
+  }
+
+  zoomOut() {
+    if (this.map) this.map.zoomOut();
   }
 
   fitBounds(bounds) {
@@ -220,37 +327,37 @@ class MapController {
   }
 
   setLayerVisibility(layerKey, visible) {
-    const layerMap = {
-      circles: this.circlesLayer,
-      origins: this.originsLayer,
-      savedTargets: this.savedTargetsLayer,
-      intersections: this.intersectionsLayer,
-      target: this.targetLayer,
-      userLocation: this.userLocationLayer
+    const layerGroups = {
+      circles: [this.circlesLayer, this.circleLabelsLayer],
+      origins: [this.originsLayer],
+      savedTargets: [this.savedTargetsLayer],
+      intersections: [this.intersectionsLayer],
+      target: [this.targetLayer],
+      residuals: [this.residualsLayer],
+      userLocation: [this.userLocationLayer]
     };
 
-    const targetLayer = layerMap[layerKey];
-    if (!targetLayer) return;
+    const groups = layerGroups[layerKey];
+    if (!groups) return;
 
-    if (visible) {
-      if (!this.map.hasLayer(targetLayer)) {
-        this.map.addLayer(targetLayer);
+    groups.forEach((group) => {
+      if (visible) {
+        if (!this.map.hasLayer(group)) this.map.addLayer(group);
+      } else if (this.map.hasLayer(group)) {
+        this.map.removeLayer(group);
       }
-    } else {
-      if (this.map.hasLayer(targetLayer)) {
-        this.map.removeLayer(targetLayer);
-      }
-    }
+    });
   }
 
   /**
    * Open Quick Interactive Placement Popup directly on Map
    */
   showQuickOriginPopup(latlng, suggestedLabel, onConfirm, defaultDist = 1.5, defaultUnit = 'km') {
+    const safeLabel = this.escapeHtml(suggestedLabel || 'Nuevo Origen');
     const popupContent = document.createElement('div');
     popupContent.className = 'map-quick-origin-popup';
     popupContent.innerHTML = `
-      <div class="popup-title">📍 ${suggestedLabel || 'Nuevo Origen'}</div>
+      <div class="popup-title">📍 ${safeLabel}</div>
       <div class="popup-coords">${latlng.lat.toFixed(5)}, ${latlng.lng.toFixed(5)}</div>
       <div class="popup-input-row">
         <label>Distancia al objetivo:</label>
@@ -324,23 +431,24 @@ class MapController {
   }
 
   /**
-   * Render Origin Markers & Circles
+   * Render Origin Markers, Geodesic Circles & Distance Labels
    */
-  renderOrigins(origins, showCircleFill = true) {
+  renderOrigins(origins, showCircleFill = true, solver = null) {
     this.originsLayer.clearLayers();
     this.circlesLayer.clearLayers();
+    this.circleLabelsLayer.clearLayers();
 
     origins.forEach((origin, index) => {
       const pos = [origin.lat, origin.lng];
       const color = origin.color || '#38bdf8';
       const isEnabled = origin.enabled !== false;
       const currentUnit = origin.unit || 'km';
+      const safeLabel = this.escapeHtml(origin.label);
 
-      // Origin Marker Pin (Draggable)
       const icon = L.divIcon({
         className: 'custom-origin-marker',
         html: `
-          <div class="origin-marker-pin ${isEnabled ? '' : 'disabled-origin-pin'}" style="background: ${color};" title="${origin.label}">
+          <div class="origin-marker-pin ${isEnabled ? '' : 'disabled-origin-pin'}" style="background: ${color};" title="${safeLabel}">
             ${index + 1}
           </div>
         `,
@@ -368,10 +476,10 @@ class MapController {
         <div class="origin-marker-popup">
           <div class="popup-header-row">
             <span class="dot-color-badge" style="background: ${color};"></span>
-            <strong>${origin.label}</strong>
+            <strong>${safeLabel}</strong>
           </div>
           <div class="popup-subtext font-mono">${origin.lat.toFixed(5)}, ${origin.lng.toFixed(5)}</div>
-          
+
           <div class="popup-dist-edit-box">
             <label>Distancia:</label>
             <div class="dist-edit-inline">
@@ -438,8 +546,7 @@ class MapController {
 
       this.originsLayer.addLayer(marker);
 
-      // Geodesic Distance Circle
-      if (isEnabled) {
+      if (isEnabled && origin.distance > 0) {
         const circle = L.circle(pos, {
           radius: origin.distance,
           color: color,
@@ -447,11 +554,109 @@ class MapController {
           opacity: 0.85,
           fillColor: color,
           fillOpacity: showCircleFill ? 0.08 : 0,
-          dashArray: '3, 3'
+          dashArray: '4, 4'
         });
 
         this.circlesLayer.addLayer(circle);
+
+        // Radius badge at north edge of circle
+        const labelPos = solver
+          ? solver.getDestinationPoint(origin.lat, origin.lng, 0, origin.distance)
+          : { lat: origin.lat + origin.distance / 111320, lng: origin.lng };
+
+        const radiusText = `${displayDist} ${currentUnit}`;
+        const labelIcon = L.divIcon({
+          className: 'circle-radius-badge-wrap',
+          html: `<span class="circle-radius-badge" style="border-color: ${color}; color: ${color};">#${index + 1} · ${this.escapeHtml(radiusText)}</span>`,
+          iconSize: [86, 20],
+          iconAnchor: [43, 10]
+        });
+        const labelMarker = L.marker([labelPos.lat, labelPos.lng], {
+          icon: labelIcon,
+          interactive: false
+        });
+        this.circleLabelsLayer.addLayer(labelMarker);
       }
+    });
+  }
+
+  /**
+   * Render GDOP Perpendicular Guide Line for 2-Origin Ambiguity
+   */
+  renderRecommendation(recommendation) {
+    this.recommendationLayer.clearLayers();
+    if (!recommendation || !recommendation.guideEndA || !recommendation.guideEndB) return;
+
+    const line = L.polyline(
+      [
+        [recommendation.guideEndA.lat, recommendation.guideEndA.lng],
+        [recommendation.guideEndB.lat, recommendation.guideEndB.lng]
+      ],
+      {
+        color: '#f59e0b',
+        weight: 2.5,
+        opacity: 0.8,
+        dashArray: '6, 8'
+      }
+    );
+    this.recommendationLayer.addLayer(line);
+
+    const badgeIcon = L.divIcon({
+      className: 'gdop-guide-badge-wrap',
+      html: `<div class="gdop-guide-pill">🧭 3er origen óptimo ~${Math.round(recommendation.suggestedBearing)}°</div>`,
+      iconSize: [176, 24],
+      iconAnchor: [88, 12]
+    });
+    const badgeMarker = L.marker([recommendation.guideEndA.lat, recommendation.guideEndA.lng], {
+      icon: badgeIcon,
+      interactive: false
+    });
+    this.recommendationLayer.addLayer(badgeMarker);
+  }
+
+  /**
+   * Render Residual Error Vectors from each origin to the solved target
+   */
+  renderResiduals(target, originsWithResiduals, enabled = true) {
+    this.residualsLayer.clearLayers();
+    if (!enabled || !target || !Array.isArray(originsWithResiduals) || originsWithResiduals.length < 3) {
+      return;
+    }
+
+    originsWithResiduals.forEach((o) => {
+      const residual = o.residualMeters || 0;
+      const absErr = Math.abs(residual);
+      const lineColor = absErr <= 15 ? '#10b981' : (absErr <= 60 ? '#f59e0b' : '#ef4444');
+
+      const line = L.polyline(
+        [
+          [o.lat, o.lng],
+          [target.lat, target.lng]
+        ],
+        {
+          color: lineColor,
+          weight: 1.75,
+          opacity: 0.72,
+          dashArray: '3, 5'
+        }
+      );
+      this.residualsLayer.addLayer(line);
+
+      const midLat = (o.lat + target.lat) / 2;
+      const midLng = (o.lng + target.lng) / 2;
+      const sign = residual >= 0 ? '+' : '';
+      const errLabel = `${sign}${residual.toFixed(1)}m`;
+
+      const errIcon = L.divIcon({
+        className: 'residual-badge-wrap',
+        html: `<span class="residual-pill" style="border-color: ${lineColor}; color: ${lineColor};">${errLabel}</span>`,
+        iconSize: [64, 18],
+        iconAnchor: [32, 9]
+      });
+
+      this.residualsLayer.addLayer(
+        L.marker([midLat, midLng], { icon: errIcon, interactive: false })
+      );
     });
   }
 
@@ -469,7 +674,7 @@ class MapController {
 
       const icon = L.divIcon({
         className: 'custom-intersection-marker',
-        html: `<div class="intersection-candidate-marker" title="${label}">${idx + 1}</div>`,
+        html: `<div class="intersection-candidate-marker" title="${this.escapeHtml(label)}">${idx + 1}</div>`,
         iconSize: [24, 24],
         iconAnchor: [12, 12]
       });
@@ -478,7 +683,7 @@ class MapController {
 
       marker.bindPopup(`
         <div class="candidate-popup-card">
-          <strong class="candidate-popup-title">🎯 ${label}</strong>
+          <strong class="candidate-popup-title">🎯 ${this.escapeHtml(label)}</strong>
           <div class="popup-subtext font-mono">${pt.lat.toFixed(6)}, ${pt.lng.toFixed(6)}</div>
           ${pt.gap !== undefined ? `<small class="candidate-gap">Brecha: ${pt.gap.toFixed(1)}m</small>` : ''}
           <div class="candidate-popup-actions" style="display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px;">
@@ -524,7 +729,7 @@ class MapController {
   }
 
   /**
-   * Render Calculated Estimated Target (Exact Solved Point)
+   * Render Calculated Estimated Target
    */
   renderTarget(target) {
     this.targetLayer.clearLayers();
@@ -532,7 +737,6 @@ class MapController {
 
     const pos = [target.lat, target.lng];
 
-    // Prominent High-Visibility Target Pin (Bullseye / Radar pulse)
     const icon = L.divIcon({
       className: 'custom-target-marker',
       html: `
@@ -549,6 +753,7 @@ class MapController {
     });
 
     const marker = L.marker(pos, { icon, zIndexOffset: 1000 });
+    const accVal = target.accuracyMeters !== undefined ? target.accuracyMeters : (target.accuracy || 0);
     marker.bindPopup(`
       <div class="target-popup-card">
         <div style="display: flex; align-items: center; gap: 6px;">
@@ -559,15 +764,15 @@ class MapController {
           ${target.lat.toFixed(6)}, ${target.lng.toFixed(6)}
         </div>
         <div class="target-accuracy-pill">
-          Precisión: ±${target.accuracyMeters ? target.accuracyMeters.toFixed(1) : (target.accuracy ? target.accuracy.toFixed(1) : 0.0)} m
+          Precisión: ±${Number(accVal).toFixed(1)} m
         </div>
-        
+
         <div class="target-popup-actions" style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px;">
           <button id="btn-popup-target-as-origin" class="btn btn-sm btn-outline" style="flex: 1;" title="Crear un nuevo origen en este punto">
             ➕ Como Origen
           </button>
           <button id="btn-popup-save-estimated" class="btn btn-sm btn-primary" style="flex: 1;">
-            💾 Guardar en DB
+            💾 Guardar Punto
           </button>
           <button id="btn-popup-dismiss-estimated" class="btn btn-sm btn-ghost" title="Descartar">
             ✕
@@ -602,7 +807,6 @@ class MapController {
 
     this.targetLayer.addLayer(marker);
 
-    // Confidence / Uncertainty circle
     const radius = target.confidenceRadius || (target.accuracyMeters ? Math.max(target.accuracyMeters * 1.96, 5) : 5);
     if (radius > 1) {
       const confidenceCircle = L.circle(pos, {
@@ -623,10 +827,13 @@ class MapController {
   renderSavedTargets(savedTargets, onEditTarget, onDeleteTarget, onReviewTarget) {
     this.savedTargetsLayer.clearLayers();
 
-    savedTargets.forEach(t => {
+    savedTargets.forEach((t) => {
       if (t.visible === false) return;
 
       const color = t.color || '#0284c7';
+      const safeName = this.escapeHtml(t.name);
+      const safeDesc = this.escapeHtml(t.description || 'Sin notas de campo.');
+
       const icon = L.divIcon({
         className: 'custom-saved-marker',
         html: `
@@ -643,10 +850,10 @@ class MapController {
               justify-content: center;
               font-size: 15px;
               cursor: pointer;
-            " title="${t.name}">
+            " title="${safeName}">
               📌
             </div>
-            <span class="saved-marker-name-tag" style="background: ${color};">${t.name}</span>
+            <span class="saved-marker-name-tag" style="background: ${color};">${safeName}</span>
           </div>
         `,
         iconSize: [32, 32],
@@ -660,18 +867,26 @@ class MapController {
         mediaPreviewHtml = `
           <div style="margin-top: 8px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 6px;">
             <div style="font-size: 11px; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px;">
-              📷 Archivos Adjuntos (${t.mediaList.length}) • <span style="color: var(--accent-primary); font-size: 10px;">Toca para ampliar</span>:
+              📷 Adjuntos (${t.mediaList.length}) • <span style="color: var(--accent-primary); font-size: 10px;">Toca para ampliar</span>
             </div>
-            <div style="display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px;">
-              ${t.mediaList.map((m, mIdx) => `
-                <img src="${m.dataUrl || m.thumbnail || ''}"
-                     style="width: 52px; height: 52px; object-fit: cover; border-radius: 6px; flex-shrink: 0; border: 1px solid var(--border-color); cursor: pointer; transition: transform 0.15s ease;"
-                     title="${m.name || 'Ver imagen ampliada'} (Toca para agrandar)"
-                     alt="${m.name || 'Imagen'}"
-                     onmouseover="this.style.transform='scale(1.08)'"
-                     onmouseout="this.style.transform='scale(1)'"
-                     onclick="event.stopPropagation(); window.GeoApp.ui.openSavedTargetMediaViewer('${t.id}', ${mIdx})">
-              `).join('')}
+            <div class="popup-media-strip" style="display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px;">
+              ${t.mediaList.map((m, mIdx) => {
+                const thumbSrc = m.thumbUrl || m.dataUrl || m.thumbnail || '';
+                const safeMediaName = this.escapeHtml(m.name || 'Imagen');
+                return thumbSrc ? `
+                  <img src="${thumbSrc}"
+                       data-media-idx="${mIdx}"
+                       class="popup-media-thumb-btn"
+                       style="width: 52px; height: 52px; object-fit: cover; border-radius: 6px; flex-shrink: 0; border: 1px solid var(--border-color); cursor: pointer;"
+                       title="${safeMediaName}"
+                       alt="${safeMediaName}">
+                ` : `
+                  <button type="button"
+                          data-media-idx="${mIdx}"
+                          class="popup-media-thumb-btn btn btn-xs btn-secondary"
+                          style="width: 52px; height: 52px; flex-shrink: 0;">📷</button>
+                `;
+              }).join('')}
             </div>
           </div>
         `;
@@ -681,9 +896,9 @@ class MapController {
         <div class="saved-marker-popup">
           <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 4px;">
             <span style="display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: ${color}; box-shadow: 0 0 6px ${color}; flex-shrink: 0;"></span>
-            <strong style="color: ${color}; font-size: 14px;">${t.name}</strong>
+            <strong style="color: ${color}; font-size: 14px;">${safeName}</strong>
           </div>
-          <p style="margin: 4px 0 6px 0; color: var(--text-secondary); font-size: 12px;">${t.description || 'Sin notas de campo.'}</p>
+          <p style="margin: 4px 0 6px 0; color: var(--text-secondary); font-size: 12px;">${safeDesc}</p>
           <div style="display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--text-muted);">
             <span class="font-mono">${t.lat.toFixed(5)}, ${t.lng.toFixed(5)}</span>
             <span class="badge badge-success">±${t.accuracy ? t.accuracy.toFixed(1) : 0}m</span>
@@ -703,7 +918,22 @@ class MapController {
         </div>
       `, { className: 'custom-leaflet-popup' });
 
-      marker.on('popupopen', () => {
+      marker.on('popupopen', (e) => {
+        const popupEl = e.popup.getElement();
+        if (popupEl) {
+          popupEl.querySelectorAll('.popup-media-thumb-btn').forEach((el) => {
+            el.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              const idx = parseInt(el.getAttribute('data-media-idx'), 10) || 0;
+              if (this.onOpenTargetMedia) {
+                this.onOpenTargetMedia(t.id, idx);
+              } else if (window.GeoApp && window.GeoApp.ui) {
+                window.GeoApp.ui.openSavedTargetMediaViewer(t.id, idx);
+              }
+            });
+          });
+        }
+
         const btnReview = document.getElementById(`btn-popup-review-${t.id}`);
         if (btnReview && onReviewTarget) {
           btnReview.onclick = () => {
@@ -743,7 +973,6 @@ class MapController {
       [targetB.lat, targetB.lng]
     ];
 
-    // Glowing Geodesic Line
     const polyline = L.polyline(latlngs, {
       color: '#38bdf8',
       weight: 3.5,
@@ -752,7 +981,6 @@ class MapController {
     });
     this.comparisonLayer.addLayer(polyline);
 
-    // Midpoint measurement badge
     const midLat = (targetA.lat + targetB.lat) / 2;
     const midLng = (targetA.lng + targetB.lng) / 2;
 
@@ -774,7 +1002,6 @@ class MapController {
     const badgeMarker = L.marker([midLat, midLng], { icon: badgeIcon });
     this.comparisonLayer.addLayer(badgeMarker);
 
-    // Fit view to encompass both targets
     const bounds = L.latLngBounds(latlngs);
     this.fitBounds(bounds);
   }
@@ -783,16 +1010,13 @@ class MapController {
     this.comparisonLayer.clearLayers();
   }
 
-  /**
-   * Calculate all-encompassing bounds for active elements
-   */
   getAllBounds(origins, target) {
     const latLngs = [];
-    origins.forEach(o => {
+    origins.forEach((o) => {
       if (o.enabled !== false) {
         latLngs.push([o.lat, o.lng]);
-        const latDelta = (o.distance / 111320);
-        const lngDelta = (o.distance / (111320 * Math.cos((o.lat * Math.PI) / 180)));
+        const latDelta = o.distance / 111320;
+        const lngDelta = o.distance / (111320 * Math.cos((o.lat * Math.PI) / 180));
         latLngs.push([o.lat + latDelta, o.lng]);
         latLngs.push([o.lat - latDelta, o.lng]);
         latLngs.push([o.lat, o.lng + lngDelta]);
@@ -809,7 +1033,7 @@ class MapController {
   }
 
   /**
-   * Update or create User Location Marker with radar pulse, halo and badge
+   * Update or create User Location Marker without flickering/closing open popups
    */
   updateUserLocation(lat, lng, accuracy = 0, options = {}) {
     if (lat === undefined || lat === null || lng === undefined || lng === null) return;
@@ -835,7 +1059,7 @@ class MapController {
                 <circle cx="12" cy="12" r="7"></circle>
               </svg>
             </div>
-            <div class="user-location-badge">📍 UBICACIÓN ACTUAL</div>
+            <div class="user-location-badge">📍 TÚ</div>
           </div>
         `,
         iconSize: [44, 44],
@@ -846,8 +1070,6 @@ class MapController {
         icon,
         zIndexOffset: 950
       });
-
-      this.updateUserLocationPopup();
 
       this.userLocationAccuracyCircle = L.circle(pos, {
         radius: Math.max(accMeters, 5),
@@ -861,6 +1083,9 @@ class MapController {
 
       this.userLocationLayer.addLayer(this.userLocationAccuracyCircle);
       this.userLocationLayer.addLayer(this.userLocationMarker);
+
+      this.bindUserLocationPopupHandlers();
+      this.updateUserLocationPopup();
     } else {
       this.userLocationMarker.setLatLng(pos);
       if (this.userLocationAccuracyCircle) {
@@ -873,6 +1098,40 @@ class MapController {
     if (options.center) {
       this.centerOnUserLocation(options.zoom || 16);
     }
+  }
+
+  bindUserLocationPopupHandlers() {
+    if (!this.userLocationMarker) return;
+    this.userLocationMarker.bindPopup('', { className: 'custom-leaflet-popup' });
+    this.userLocationMarker.on('popupopen', () => {
+      const btnAsOrigin = document.getElementById('btn-popup-loc-as-origin');
+      if (btnAsOrigin && this.onLocationAsOrigin) {
+        btnAsOrigin.onclick = () => {
+          this.userLocationMarker.closePopup();
+          this.onLocationAsOrigin(this.currentUserLocation);
+        };
+      }
+
+      const btnSave = document.getElementById('btn-popup-loc-save-target');
+      if (btnSave && this.onSaveLocationAsTarget) {
+        btnSave.onclick = () => {
+          this.userLocationMarker.closePopup();
+          this.onSaveLocationAsTarget(this.currentUserLocation);
+        };
+      }
+
+      const btnCopy = document.getElementById('btn-popup-loc-copy');
+      if (btnCopy && this.currentUserLocation) {
+        btnCopy.onclick = () => {
+          const text = `${this.currentUserLocation.lat.toFixed(6)}, ${this.currentUserLocation.lng.toFixed(6)}`;
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text);
+          }
+          btnCopy.innerText = '✓ Copiado';
+          setTimeout(() => { btnCopy.innerText = '📋 Copiar'; }, 2000);
+        };
+      }
+    });
   }
 
   updateUserLocationPopup() {
@@ -904,39 +1163,12 @@ class MapController {
       </div>
     `;
 
-    this.userLocationMarker.unbindPopup();
-    this.userLocationMarker.bindPopup(popupHtml, { className: 'custom-leaflet-popup' });
-
-    this.userLocationMarker.off('popupopen');
-    this.userLocationMarker.on('popupopen', () => {
-      const btnAsOrigin = document.getElementById('btn-popup-loc-as-origin');
-      if (btnAsOrigin && this.onLocationAsOrigin) {
-        btnAsOrigin.onclick = () => {
-          this.userLocationMarker.closePopup();
-          this.onLocationAsOrigin(this.currentUserLocation);
-        };
-      }
-
-      const btnSave = document.getElementById('btn-popup-loc-save-target');
-      if (btnSave && this.onSaveLocationAsTarget) {
-        btnSave.onclick = () => {
-          this.userLocationMarker.closePopup();
-          this.onSaveLocationAsTarget(this.currentUserLocation);
-        };
-      }
-
-      const btnCopy = document.getElementById('btn-popup-loc-copy');
-      if (btnCopy) {
-        btnCopy.onclick = () => {
-          const text = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(text);
-          }
-          btnCopy.innerText = '✓ Copiado';
-          setTimeout(() => { btnCopy.innerText = '📋 Copiar'; }, 2000);
-        };
-      }
-    });
+    const popup = this.userLocationMarker.getPopup();
+    if (popup) {
+      popup.setContent(popupHtml);
+    } else {
+      this.userLocationMarker.bindPopup(popupHtml, { className: 'custom-leaflet-popup' });
+    }
   }
 
   getUserLocation() {
@@ -945,10 +1177,9 @@ class MapController {
 
   centerOnUserLocation(zoom = 16) {
     if (!this.currentUserLocation) return false;
-    this.map.flyTo([this.currentUserLocation.lat, this.currentUserLocation.lng], zoom, { duration: 1.0 });
+    this.map.flyTo([this.currentUserLocation.lat, this.currentUserLocation.lng], zoom, { duration: 0.85 });
     return true;
   }
 }
 
-// Attach to window
 window.MapController = MapController;

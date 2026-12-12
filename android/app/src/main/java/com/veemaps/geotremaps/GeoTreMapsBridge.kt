@@ -149,7 +149,7 @@ class GeoTreMapsBridge(
                 val intent = Intent(Intent.ACTION_SEND).apply {
                     type = mimeType.ifEmpty { "application/octet-stream" }
                     putExtra(Intent.EXTRA_STREAM, uri)
-                    putExtra(Intent.EXTRA_SUBJECT, "GeoTreMaps Export: $filename")
+                    putExtra(Intent.EXTRA_SUBJECT, "VeeMaps Export: $filename")
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
 

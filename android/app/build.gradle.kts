@@ -71,6 +71,7 @@ tasks.register<Copy>("syncWebAssets") {
         include("index.html")
         include("manifest.json")
         include("sw.js")
+        include("assets/**")
         include("css/**")
         include("js/**")
         include("vendor/**")

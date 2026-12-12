@@ -167,7 +167,7 @@ class FloatingOverlayService : Service(), LocationListener {
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("VeeMaps Superposición Flotante")
             .setContentText("Toca la burbuja para añadir origen con radio GPS")
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_veemaps)
             .setContentIntent(pendingOpenApp)
             .addAction(0, "Cerrar", pendingStop)
             .setOngoing(true)
@@ -431,7 +431,7 @@ class FloatingOverlayService : Service(), LocationListener {
         val inputRadius = EditText(this).apply {
             id = View.generateViewId()
             setText("500")
-            inputType = InputType.TYPE_CLASS_NUMBER
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
             setTextColor(0xFFFFFFFF.toInt())
             textSize = 15f
             setPadding(dp(10f), dp(6f), dp(10f), dp(6f))
@@ -570,7 +570,7 @@ class FloatingOverlayService : Service(), LocationListener {
 
         val inputRadius = EditText(this).apply {
             setText("500")
-            inputType = InputType.TYPE_CLASS_NUMBER
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
             setTextColor(0xFFFFFFFF.toInt())
             textSize = 15f
             setPadding(dp(10f), dp(6f), dp(10f), dp(6f))
@@ -693,6 +693,7 @@ class FloatingOverlayService : Service(), LocationListener {
             setWindowFocusable(false)
         } else {
             quickAddCard.visibility = View.VISIBLE
+            setWindowFocusable(true)
         }
     }
 
@@ -712,6 +713,7 @@ class FloatingOverlayService : Service(), LocationListener {
     private fun showModifyDialog() {
         quickAddCard.visibility = View.GONE
         modifyCard.visibility = View.VISIBLE
+        setWindowFocusable(true)
     }
 
     private fun saveNewOriginAtCurrentLocation(radiusMeters: Double) {
@@ -721,35 +723,48 @@ class FloatingOverlayService : Service(), LocationListener {
             return
         }
 
-        val newId = "origin_overlay_${System.currentTimeMillis()}"
+        val ts = System.currentTimeMillis()
+        val newId = "origin_overlay_$ts"
+        val eventId = "evt_add_$ts"
         val originObj = JSONObject().apply {
+            put("eventId", eventId)
             put("id", newId)
             put("label", "Origen (Flotante)")
             put("lat", loc.latitude)
             put("lng", loc.longitude)
             put("radius", radiusMeters)
-            put("timestamp", System.currentTimeMillis())
+            put("timestamp", ts)
         }
 
         val event = JSONObject().apply {
+            put("eventId", eventId)
             put("type", "ADD_ORIGIN")
             put("origin", originObj)
         }
 
-        addPendingEvent(this, event)
-        notifyMainActivityOfEvent("ADD_ORIGIN", originObj.toString())
+        if (MainActivity.activeInstance != null) {
+            notifyMainActivityOfEvent("ADD_ORIGIN", originObj.toString())
+        } else {
+            addPendingEvent(this, event)
+        }
 
         vibrateSuccessHaptic()
         Toast.makeText(this, "✓ Origen añadido con radio de ${radiusMeters.toInt()}m", Toast.LENGTH_SHORT).show()
     }
 
     private fun handleDeleteLastOrigin() {
+        val ts = System.currentTimeMillis()
+        val eventId = "evt_del_$ts"
         val event = JSONObject().apply {
+            put("eventId", eventId)
             put("type", "DELETE_LAST_ORIGIN")
-            put("timestamp", System.currentTimeMillis())
+            put("timestamp", ts)
         }
-        addPendingEvent(this, event)
-        notifyMainActivityOfEvent("DELETE_LAST_ORIGIN", "{}")
+        if (MainActivity.activeInstance != null) {
+            notifyMainActivityOfEvent("DELETE_LAST_ORIGIN", "{\"eventId\": \"$eventId\"}")
+        } else {
+            addPendingEvent(this, event)
+        }
 
         vibrate(40)
         Toast.makeText(this, "🗑️ Último origen eliminado", Toast.LENGTH_SHORT).show()
@@ -757,13 +772,19 @@ class FloatingOverlayService : Service(), LocationListener {
     }
 
     private fun handleModifyLastOrigin(newRadius: Double) {
+        val ts = System.currentTimeMillis()
+        val eventId = "evt_mod_$ts"
         val event = JSONObject().apply {
+            put("eventId", eventId)
             put("type", "MODIFY_LAST_ORIGIN")
             put("radius", newRadius)
-            put("timestamp", System.currentTimeMillis())
+            put("timestamp", ts)
         }
-        addPendingEvent(this, event)
-        notifyMainActivityOfEvent("MODIFY_LAST_ORIGIN", "{\"radius\": $newRadius}")
+        if (MainActivity.activeInstance != null) {
+            notifyMainActivityOfEvent("MODIFY_LAST_ORIGIN", "{\"eventId\": \"$eventId\", \"radius\": $newRadius}")
+        } else {
+            addPendingEvent(this, event)
+        }
 
         vibrate(30)
         Toast.makeText(this, "✏️ Radio actualizado a ${newRadius.toInt()}m", Toast.LENGTH_SHORT).show()

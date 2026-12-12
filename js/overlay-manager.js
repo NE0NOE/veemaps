@@ -8,12 +8,35 @@ class OverlayManager {
     this.isAndroid = typeof window.AndroidBridge !== 'undefined' && typeof window.AndroidBridge.startFloatingOverlay === 'function';
     this.simulatorActive = false;
     this.simulatorEl = null;
+    this.processedEventIds = new Set();
 
     this.init();
   }
 
+  get markersManager() {
+    return window.GeoApp && window.GeoApp.markersManager ? window.GeoApp.markersManager : null;
+  }
+
+  get mapController() {
+    return window.GeoApp && window.GeoApp.mapController ? window.GeoApp.mapController : null;
+  }
+
+  get ui() {
+    return window.GeoApp && window.GeoApp.ui ? window.GeoApp.ui : null;
+  }
+
+  trackEventId(eventId) {
+    if (!eventId) return true;
+    if (this.processedEventIds.has(eventId)) return false;
+    this.processedEventIds.add(eventId);
+    if (this.processedEventIds.size > 100) {
+      const first = this.processedEventIds.values().next().value;
+      this.processedEventIds.delete(first);
+    }
+    return true;
+  }
+
   init() {
-    // Setup global listeners for Android native events
     window.onOverlayEventReceived = (eventType, data) => {
       this.handleNativeOverlayEvent(eventType, data);
     };
@@ -22,20 +45,27 @@ class OverlayManager {
       this.handlePendingEventsSync(events);
     };
 
-    // Check pending events on load if on Android
+    // Check pending events once GeoApp is ready
     if (this.isAndroid && window.AndroidBridge.getPendingOverlayEvents) {
-      try {
-        const raw = window.AndroidBridge.getPendingOverlayEvents();
-        if (raw && raw !== '[]') {
-          const events = JSON.parse(raw);
-          this.handlePendingEventsSync(events);
+      const syncPending = () => {
+        try {
+          const raw = window.AndroidBridge.getPendingOverlayEvents();
+          if (raw && raw !== '[]') {
+            const events = JSON.parse(raw);
+            this.handlePendingEventsSync(events);
+          }
+        } catch (e) {
+          console.error('Error syncing initial overlay events:', e);
         }
-      } catch (e) {
-        console.error('Error syncing initial overlay events:', e);
+      };
+
+      if (this.markersManager) {
+        syncPending();
+      } else {
+        setTimeout(syncPending, 300);
       }
     }
 
-    // Attach UI trigger buttons
     this.setupUIBindings();
   }
 
@@ -66,93 +96,99 @@ class OverlayManager {
 
   launchAndroidOverlay() {
     if (!window.AndroidBridge.hasOverlayPermission()) {
-      if (typeof window.uiManager !== 'undefined') {
-        window.uiManager.showToast('ℹ️ Concede el permiso de "Mostrar sobre otras aplicaciones" para activar la burbuja flotante.');
+      if (this.ui) {
+        this.ui.showToast('ℹ️ Concede el permiso de "Mostrar sobre otras aplicaciones" para activar la burbuja flotante.', 'info');
       }
       window.AndroidBridge.requestOverlayPermission();
       return;
     }
 
-    const currentOriginsJson = JSON.stringify(window.markersManager ? window.markersManager.origins : []);
+    const currentOriginsJson = JSON.stringify(this.markersManager ? this.markersManager.origins : []);
     const success = window.AndroidBridge.startFloatingOverlay(currentOriginsJson);
 
-    if (success) {
-      if (typeof window.uiManager !== 'undefined') {
-        window.uiManager.showToast('🚀 Superposición iniciada. La app se minimizará.');
-      }
+    if (success && this.ui) {
+      this.ui.showToast('🚀 Superposición iniciada. La app se minimizará.', 'success');
     }
   }
 
   handleNativeOverlayEvent(eventType, data) {
-    if (!window.markersManager) return;
+    const mm = this.markersManager;
+    if (!mm) return;
 
-    if (eventType === 'ADD_ORIGIN' && data) {
-      const originData = typeof data === 'string' ? JSON.parse(data) : data;
-      window.markersManager.addOrigin({
-        label: originData.label || `Origen ${window.markersManager.origins.length + 1}`,
-        lat: originData.lat,
-        lng: originData.lng,
-        radius: Number(originData.radius) || 500,
-        color: '#00e5ff'
+    const payload = typeof data === 'string' ? JSON.parse(data) : (data || {});
+    if (!this.trackEventId(payload.eventId)) return;
+
+    if (eventType === 'ADD_ORIGIN' && payload) {
+      const dist = Number(payload.radius || payload.distance) || 500;
+      mm.addOrigin({
+        id: payload.id,
+        label: payload.label || `Origen ${mm.origins.length + 1}`,
+        lat: payload.lat,
+        lng: payload.lng,
+        distance: dist,
+        unit: 'm'
       });
-      this.refreshMapAndUI(`✓ Origen añadido (${Number(originData.radius) || 500}m)`);
+      this.refreshMapAndUI(`✓ Origen añadido (${dist} m)`);
     } else if (eventType === 'DELETE_LAST_ORIGIN') {
-      if (window.markersManager.origins.length > 0) {
-        const removed = window.markersManager.origins.pop();
-        window.markersManager.saveOrigins();
-        this.refreshMapAndUI(`🗑️ Origen "${removed.label || ''}" eliminado`);
+      if (mm.origins.length > 0) {
+        const last = mm.origins[mm.origins.length - 1];
+        mm.removeOrigin(last.id);
+        this.refreshMapAndUI(`🗑️ Origen "${last.label || ''}" eliminado`);
       }
-    } else if (eventType === 'MODIFY_LAST_ORIGIN' && data) {
-      const info = typeof data === 'string' ? JSON.parse(data) : data;
-      if (window.markersManager.origins.length > 0) {
-        const lastIdx = window.markersManager.origins.length - 1;
-        window.markersManager.origins[lastIdx].radius = Number(info.radius) || 500;
-        window.markersManager.saveOrigins();
-        this.refreshMapAndUI(`✏️ Radio actualizado a ${info.radius}m`);
+    } else if (eventType === 'MODIFY_LAST_ORIGIN' && payload) {
+      if (mm.origins.length > 0) {
+        const last = mm.origins[mm.origins.length - 1];
+        const newDist = Number(payload.radius || payload.distance) || 500;
+        mm.updateOrigin(last.id, { distance: newDist, unit: 'm' });
+        this.refreshMapAndUI(`✏️ Radio actualizado a ${newDist} m`);
       }
     }
   }
 
   handlePendingEventsSync(events) {
-    if (!Array.isArray(events) || events.length === 0 || !window.markersManager) return;
+    const mm = this.markersManager;
+    if (!Array.isArray(events) || events.length === 0 || !mm) return;
 
     let changes = 0;
-    events.forEach(evt => {
+    events.forEach((evt) => {
+      if (!evt || !this.trackEventId(evt.eventId)) return;
+
       if (evt.type === 'ADD_ORIGIN' && evt.origin) {
-        window.markersManager.addOrigin({
-          label: evt.origin.label || `Origen ${window.markersManager.origins.length + 1}`,
+        const dist = Number(evt.origin.radius || evt.origin.distance) || 500;
+        mm.addOrigin({
+          id: evt.origin.id,
+          label: evt.origin.label || `Origen ${mm.origins.length + 1}`,
           lat: evt.origin.lat,
           lng: evt.origin.lng,
-          radius: Number(evt.origin.radius) || 500,
-          color: '#00e5ff'
+          distance: dist,
+          unit: 'm'
         });
         changes++;
       } else if (evt.type === 'DELETE_LAST_ORIGIN') {
-        if (window.markersManager.origins.length > 0) {
-          window.markersManager.origins.pop();
+        if (mm.origins.length > 0) {
+          const last = mm.origins[mm.origins.length - 1];
+          mm.removeOrigin(last.id);
           changes++;
         }
       } else if (evt.type === 'MODIFY_LAST_ORIGIN') {
-        if (window.markersManager.origins.length > 0) {
-          window.markersManager.origins[window.markersManager.origins.length - 1].radius = Number(evt.radius) || 500;
+        if (mm.origins.length > 0) {
+          const last = mm.origins[mm.origins.length - 1];
+          const newDist = Number(evt.radius || evt.distance) || 500;
+          mm.updateOrigin(last.id, { distance: newDist, unit: 'm' });
           changes++;
         }
       }
     });
 
     if (changes > 0) {
-      window.markersManager.saveOrigins();
       this.refreshMapAndUI(`🔄 Sincronizados ${changes} cambios de la superposición`);
     }
   }
 
   refreshMapAndUI(message) {
-    if (window.mapManager) {
-      window.mapManager.renderAll();
-    }
-    if (window.uiManager) {
-      window.uiManager.renderOriginsList();
-      if (message) window.uiManager.showToast(message);
+    if (this.ui) {
+      this.ui.refreshCalculations();
+      if (message) this.ui.showToast(message, 'success');
     }
   }
 
@@ -190,9 +226,9 @@ class OverlayManager {
 
       <div id="web-overlay-quick-add" class="web-overlay-card" style="display: none;">
         <div class="overlay-card-title">📍 Añadir Origen Actual</div>
-        <div class="overlay-card-subtitle">Radio de cobertura:</div>
+        <div class="overlay-card-subtitle">Radio de cobertura (metros):</div>
         <div class="overlay-input-row">
-          <input type="number" id="web-overlay-radius" value="500" min="1" step="10" />
+          <input type="number" id="web-overlay-radius" value="500" min="1" step="any" />
           <span class="unit">m</span>
         </div>
         <div class="overlay-chips-row">
@@ -208,10 +244,10 @@ class OverlayManager {
       </div>
 
       <div id="web-overlay-modify-card" class="web-overlay-card" style="display: none;">
-        <div class="overlay-card-title" style="color: #f59e0b;">✏️ Modificar Origen</div>
-        <div class="overlay-card-subtitle">Nuevo radio:</div>
+        <div class="overlay-card-title" style="color: #f59e0b;">✏️ Modificar Último Origen</div>
+        <div class="overlay-card-subtitle">Nuevo radio (metros):</div>
         <div class="overlay-input-row">
-          <input type="number" id="web-overlay-modify-radius" value="500" min="1" step="10" />
+          <input type="number" id="web-overlay-modify-radius" value="500" min="1" step="any" />
           <span class="unit">m</span>
         </div>
         <div class="overlay-actions-row">
@@ -229,8 +265,8 @@ class OverlayManager {
     this.simulatorEl = wrapper;
 
     this.setupSimulatorInteractions(wrapper);
-    if (window.uiManager) {
-      window.uiManager.showToast('🪟 Burbuja flotante activada. Arrástrala, tócala o mantenla presionada.');
+    if (this.ui) {
+      this.ui.showToast('🪟 Burbuja flotante activada. Arrástrala, tócala o mantenla presionada.', 'info');
     }
   }
 
@@ -242,10 +278,11 @@ class OverlayManager {
     const inputRadius = wrapper.querySelector('#web-overlay-radius');
     const inputModifyRadius = wrapper.querySelector('#web-overlay-modify-radius');
 
-    // Dragging logic
     let isDragging = false;
-    let startX = 0, startY = 0;
-    let initialLeft = 20, initialTop = 150;
+    let startX = 0;
+    let startY = 0;
+    let initialLeft = 20;
+    let initialTop = 150;
     let pressTimer = null;
     let isLongPress = false;
 
@@ -296,10 +333,9 @@ class OverlayManager {
       window.removeEventListener('pointerup', onPointerUp);
 
       if (!isDragging && !isLongPress) {
-        // Short Tap!
         if (speedDial.style.display === 'flex') {
           speedDial.style.display = 'none';
-        } else if (modifyCard.style.display === 'flex') {
+        } else if (modifyCard.style.display === 'block') {
           modifyCard.style.display = 'none';
         } else {
           quickAdd.style.display = quickAdd.style.display === 'none' ? 'block' : 'none';
@@ -309,36 +345,44 @@ class OverlayManager {
 
     bubble.addEventListener('pointerdown', onPointerDown);
 
-    // Preset chips
-    wrapper.querySelectorAll('.overlay-chip').forEach(chip => {
+    wrapper.querySelectorAll('.overlay-chip').forEach((chip) => {
       chip.addEventListener('click', () => {
         inputRadius.value = chip.dataset.val;
       });
     });
 
-    // Save New Origin
     wrapper.querySelector('#web-overlay-add-save').addEventListener('click', () => {
-      const radius = parseFloat(inputRadius.value) || 500;
-      let lat = 19.432608, lng = -99.133209; // Default fallback
-
-      if (window.mapManager && window.mapManager.userLocation) {
-        lat = window.mapManager.userLocation.lat;
-        lng = window.mapManager.userLocation.lng;
-      } else if (window.mapManager && window.mapManager.map) {
-        const center = window.mapManager.map.getCenter();
-        lat = center.lat;
-        lng = center.lng;
+      const radiusMeters = parseFloat(inputRadius.value);
+      if (isNaN(radiusMeters) || radiusMeters <= 0) {
+        if (this.ui) this.ui.showToast('Ingresa un radio válido mayor a 0.', 'error');
+        return;
       }
 
-      if (window.markersManager) {
-        window.markersManager.addOrigin({
-          label: `Origen ${window.markersManager.origins.length + 1}`,
+      let lat = 12.1364;
+      let lng = -86.2514;
+      const mc = this.mapController;
+      if (mc) {
+        const userLoc = mc.getUserLocation ? mc.getUserLocation() : null;
+        if (userLoc) {
+          lat = userLoc.lat;
+          lng = userLoc.lng;
+        } else if (mc.map) {
+          const center = mc.getCenter();
+          lat = center.lat;
+          lng = center.lng;
+        }
+      }
+
+      const mm = this.markersManager;
+      if (mm) {
+        mm.addOrigin({
+          label: `Origen ${mm.origins.length + 1} (Flotante)`,
           lat,
           lng,
-          radius,
-          color: '#00e5ff'
+          distance: radiusMeters,
+          unit: 'm'
         });
-        this.refreshMapAndUI(`✓ Origen añadido con radio ${radius}m`);
+        this.refreshMapAndUI(`✓ Origen añadido con radio ${radiusMeters} m`);
       }
 
       quickAdd.style.display = 'none';
@@ -348,42 +392,45 @@ class OverlayManager {
       quickAdd.style.display = 'none';
     });
 
-    // Speed Dial Action: Close
     wrapper.querySelector('#web-overlay-btn-close').addEventListener('click', () => {
       this.destroyWebSimulator();
     });
 
-    // Speed Dial Action: Delete Last Origin
     wrapper.querySelector('#web-overlay-btn-delete').addEventListener('click', () => {
       speedDial.style.display = 'none';
-      if (window.markersManager && window.markersManager.origins.length > 0) {
-        const removed = window.markersManager.origins.pop();
-        window.markersManager.saveOrigins();
-        this.refreshMapAndUI(`🗑️ Origen "${removed.label}" eliminado`);
-      } else if (window.uiManager) {
-        window.uiManager.showToast('⚠️ No hay orígenes para eliminar');
+      const mm = this.markersManager;
+      if (mm && mm.origins.length > 0) {
+        const last = mm.origins[mm.origins.length - 1];
+        mm.removeOrigin(last.id);
+        this.refreshMapAndUI(`🗑️ Origen "${last.label}" eliminado`);
+      } else if (this.ui) {
+        this.ui.showToast('⚠️ No hay orígenes para eliminar', 'warning');
       }
     });
 
-    // Speed Dial Action: Modify Origin
     wrapper.querySelector('#web-overlay-btn-modify').addEventListener('click', () => {
       speedDial.style.display = 'none';
-      if (!window.markersManager || window.markersManager.origins.length === 0) {
-        if (window.uiManager) window.uiManager.showToast('⚠️ No hay orígenes para modificar');
+      const mm = this.markersManager;
+      if (!mm || mm.origins.length === 0) {
+        if (this.ui) this.ui.showToast('⚠️ No hay orígenes para modificar', 'warning');
         return;
       }
-      const last = window.markersManager.origins[window.markersManager.origins.length - 1];
-      inputModifyRadius.value = last.radius || 500;
+      const last = mm.origins[mm.origins.length - 1];
+      inputModifyRadius.value = Math.round(last.distance || 500);
       modifyCard.style.display = 'block';
     });
 
     wrapper.querySelector('#web-overlay-modify-save').addEventListener('click', () => {
-      const newRadius = parseFloat(inputModifyRadius.value) || 500;
-      if (window.markersManager && window.markersManager.origins.length > 0) {
-        const lastIdx = window.markersManager.origins.length - 1;
-        window.markersManager.origins[lastIdx].radius = newRadius;
-        window.markersManager.saveOrigins();
-        this.refreshMapAndUI(`✏️ Radio actualizado a ${newRadius}m`);
+      const newRadius = parseFloat(inputModifyRadius.value);
+      if (isNaN(newRadius) || newRadius <= 0) {
+        if (this.ui) this.ui.showToast('Ingresa un radio válido mayor a 0.', 'error');
+        return;
+      }
+      const mm = this.markersManager;
+      if (mm && mm.origins.length > 0) {
+        const last = mm.origins[mm.origins.length - 1];
+        mm.updateOrigin(last.id, { distance: newRadius, unit: 'm' });
+        this.refreshMapAndUI(`✏️ Radio actualizado a ${newRadius} m`);
       }
       modifyCard.style.display = 'none';
     });
@@ -399,13 +446,12 @@ class OverlayManager {
     }
     this.simulatorEl = null;
     this.simulatorActive = false;
-    if (window.uiManager) {
-      window.uiManager.showToast('Superposición cerrada.');
+    if (this.ui) {
+      this.ui.showToast('Superposición cerrada.', 'info');
     }
   }
 }
 
-// Instantiate on document load
 document.addEventListener('DOMContentLoaded', () => {
   window.overlayManager = new OverlayManager();
 });
